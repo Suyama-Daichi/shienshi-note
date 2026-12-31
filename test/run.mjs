@@ -14,6 +14,8 @@ try {
   // 1 インストールの条件
   const m = await (await fetch(URL0 + "manifest.json")).json(); assert(m.name && m.short_name && m.display === "standalone" && !m.prefer_related_applications); assert.equal(new URL(m.start_url, URL0 + "manifest.json").href, URL0); assert.equal(new URL(m.scope, URL0 + "manifest.json").href, URL0);
   for (const i of m.icons) { const b = Buffer.from(await (await fetch(new URL(i.src, URL0))).arrayBuffer()); assert.equal(`${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`, i.sizes); } assert(m.icons.some(i => i.sizes === "192x192") && m.icons.some(i => i.sizes === "512x512"));
+  { // 見出しは全角1文字＝17px。360px幅で、右に「オフライン」や「未同期 999件」（13px）が並んでも、1行に収まる
+    const h = await (await fetch(URL0)).text(), t = /<header><div class="wrap"><b>([^<]+)<\/b><span class="st">/.exec(h)[1]; assert.equal(t, m.name); assert.equal(/<title>([^<]+)/.exec(h)[1], t); assert(/header b\{[^}]*font-size:17px;flex:none;white-space:nowrap/.test(h)); assert(360 - 32 - 12 - t.length * 17 >= Math.max(5 * 13 + 16, 6.5 * 13)); }
   ok("manifestとアイコンが、公式の条件を満たす。サブディレクトリでも住所が合う");
 
   // 2 初回の表示、保存

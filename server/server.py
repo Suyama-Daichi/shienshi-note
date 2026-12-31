@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""支援士 合格ノートのサーバー。静的ファイルを配り、端末どうしの記録を合わせる（POST /api/sync）。
+"""登録セキスペ合格ノートのサーバー。静的ファイルを配り、端末どうしの記録を合わせる（POST /api/sync）。
 
 python3の標準ライブラリだけで動く。127.0.0.1で待ち受け、HTTPSは前に置くもの（Tailscale Serveなど）に任せる。
 ログインの仕組みはない。このサーバーに届く人は、全員が同じ記録を読み書きできる。インターネットに公開しない。
@@ -203,7 +203,7 @@ def restore(folder, src):
 
 
 def main():
-    p = argparse.ArgumentParser(description="支援士 合格ノートのサーバー")
+    p = argparse.ArgumentParser(description="登録セキスペ合格ノートのサーバー")
     p.add_argument("--site", help="配るファイルのフォルダ")
     p.add_argument("--data", required=True, help="記録を置くフォルダ（--site の外にする）")
     p.add_argument("--port", type=int, default=18473)

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>支援士 合格ノート</title>
+<title>登録セキスペ合格ノート</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="version" content="/*VERSION*/">
 <meta name="robots" content="noindex">
@@ -25,7 +25,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
 header{padding-top:env(safe-area-inset-top);background:var(--bg);border-bottom:1px solid var(--line)}
 header .wrap{display:flex;align-items:center;gap:12px;min-height:52px}
-header b{font-weight:600;font-size:17px;flex:1}
+header .wrap{justify-content:space-between}header b{font-weight:600;font-size:17px;flex:none;white-space:nowrap}
 .st{display:grid;justify-items:end;font-size:13px;line-height:1.4;color:var(--mute);text-align:right}
 #sync.wait{color:var(--ink)}
 #save.bad{color:var(--ng);font-weight:600}
@@ -123,7 +123,7 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var
 </style>
 </head>
 <body>
-<header><div class="wrap"><b>支援士 合格ノート</b><span id="net" hidden>オフライン</span><span class="st"><span id="save" role="status">読み込み中</span><span id="sync" hidden></span></span></div></header>
+<header><div class="wrap"><b>登録セキスペ合格ノート</b><span class="st"><span id="net" hidden>オフライン</span><span id="save" role="status">読み込み中</span><span id="sync" hidden></span></span></div></header>
 <div id="bar" role="status" hidden></div>
 <nav aria-label="画面の切替え"><div id="nav"></div></nav>
 <main class="wrap" id="view"><p>記録を読み込んでいます。</p><noscript>JavaScriptを有効にすると使えます。</noscript></main>
