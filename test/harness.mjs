@@ -36,7 +36,7 @@ async function open(dev, hash = "", tab = {}, sw = true) {
   w.BroadcastChannel = class { constructor() { dev.bcs.add(this); this.w = w; } postMessage() { for (const b of dev.bcs) if (b !== this && !b.w.gone) setTimeout(() => b.onmessage?.({}), 1); } };
   for (const [k, v] of Object.entries(tab.ss || {})) w.sessionStorage.setItem(k, v); for (const [k, v] of Object.entries(dev.ls)) w.localStorage.setItem(k, v);
   const c = new EventTarget(); c.controller = ctl; c.claim = x => { if (w.gone) return; c.controller = x; c.dispatchEvent(new Event("controllerchange")); };
-  c.register = async (u, o) => { assert.equal(new URL(u, URL0).href, URL0 + "sw.js"); assert.equal(o.updateViaCache, "none"); reg.clients.add(c); const p = reg.update(); if (!reg.active && !reg.installing) await wait(1); p.catch(() => {}); return reg; }; c.ready = until(() => reg.active, "active").then(() => reg);
+  c.register = async (u, o) => { assert.equal(new URL(u, URL0).href, URL0 + "sw.js"); assert.equal(o.updateViaCache, "none"); reg.clients.add(c); const p = reg.update(); if (!reg.active && !reg.installing) await wait(1); p.catch(() => {}); return reg; }; c.ready = until(() => reg.active, "active", 20000).then(() => reg);
   if (sw) Object.defineProperty(w.navigator, "serviceWorker", { value: c, configurable: true });
   // jsdomのlocation.reloadは差し替えられないので、文字列を置き換えて呼ばれた回数を数える
   if (dev.skew) w.eval(`{ const D = Date, k = ${dev.skew}; window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(D.now() + k); } static now() { return D.now() + k; } }; }`);

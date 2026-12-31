@@ -5,7 +5,7 @@ const here = path.dirname(fileURLToPath(import.meta.url)), root = "/tmp/pwa-www"
 const build = (d = DATA) => console.log("  " + execFileSync("node", [path.join(here, "../build.mjs"), d], { env: { ...process.env, OUT: site } }).toString().trim());
 fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(site, { recursive: true }); build();
 const PORT = 18473, ORIGIN = `http://127.0.0.1:${PORT}`, URL0 = ORIGIN + "/apps/shienshi/";
-let srv; const up = async () => { srv = spawn("python3", ["-I", "-m", "http.server", String(PORT), "--bind", "127.0.0.1", "--directory", root], { stdio: "ignore" }); await until(() => fetch(URL0).then(r => r.ok, () => false), "server"); }, down = async () => { srv.kill(); await until(() => fetch(URL0).then(() => false, () => true), "down"); };
+let srv; process.on("exit", () => srv?.kill()); const up = async () => { srv = spawn("python3", ["-I", "-m", "http.server", String(PORT), "--bind", "127.0.0.1", "--directory", root], { stdio: "ignore" }); await until(() => fetch(URL0).then(r => r.ok, () => false), "server"); }, down = async () => { srv.kill(); await until(() => fetch(URL0).then(() => false, () => true), "down"); };
 
 const { device, open, close } = rig(URL0), D1 = device(), reg = D1.reg, caches0 = D1.caches0;
 
