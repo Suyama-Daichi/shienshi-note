@@ -209,12 +209,12 @@ function runView() {
   if (!c) {
     const ok = run.res.filter(Boolean).length;
     return HEAD("結果") + `<section class="card"><p class="big">${ok}<span style="font-size:20px"> / ${run.res.length}問 正解</span></p><p>${ok === run.res.length ? "全問正解。" : "間違えた問題は、復習に入れた。"}</p>
-      <div class="list">${run.ids.map((x, i) => { run.i = i; const q = curQ(); run.i = run.ids.length; return `<div><span>${q.q ? esc(q.q.q.split("\n")[0].slice(0, 46)) + "…" : esc(setShort(q.set) + " 問" + q.key + "　" + q.m.t)}</span><b class="${run.res[i] ? "okc" : "ngc"}">${run.res[i] ? "正解" : "不正解"}</b></div>`; }).join("")}</div>
+      <div class="list">${run.ids.map((x, i) => { run.i = i; const q = curQ(); run.i = run.ids.length; return `<div><span>${q.q ? esc(q.q.q.split("\n")[0].slice(0, 46)) + "…" : esc(setShort(q.set) + " 問" + q.key + "　" + q.m.t)}${EXPLAIN.has(exId(x)) ? `<button class="exb" data-do="ex" data-id="${esc(exId(x))}"><u>図で詳しく見る</u></button>` : ""}</span><b class="${run.res[i] ? "okc" : "ngc"}">${run.res[i] ? "正解" : "不正解"}</b></div>`; }).join("")}</div>
       <div class="row"><button class="btn main" data-do="again">続けて解く</button><a class="btn" href="#week">今週に戻る</a></div></section>`;
   }
   const g = run.got, done = g !== null, ok = done && g === c.a;
   const top = `<div class="row sp"><span>${esc(run.title)}　${run.i + 1} / ${run.ids.length}</span><button class="link" data-do="quit">やめる</button></div>`;
-  const tail = done ? `<section class="card" id="ans" tabindex="-1"><h2 class="${ok ? "okc" : "ngc"}">${ok ? "正解" : g < 0 ? "正解は " + K[c.a] : "不正解。正解は " + K[c.a]}</h2><p>${esc(c.q ? c.q.e : c.m.t + "。" + c.m.e)}</p>${c.q ? `<p class="small">${srcLine(c.q)}</p>` : `<p class="small">正解はIPAの解答例による。解説は自作</p>`}
+  const tail = done ? `<section class="card" id="ans" tabindex="-1"><h2 class="${ok ? "okc" : "ngc"}">${ok ? "正解" : g < 0 ? "正解は " + K[c.a] : "不正解。正解は " + K[c.a]}</h2>${brief(exId(c), c.q ? c.q.e : c.m.t + "。" + c.m.e)}${c.q ? `<p class="small">${srcLine(c.q)}</p>` : `<p class="small">正解はIPAの解答例による。解説は自作</p>`}
     <div class="row"><button class="btn main" data-do="next">${run.i + 1 < run.ids.length ? "次の問題" : "結果を見る"}</button><a class="link" href="#note-${c.f}">要点を読む：${esc(fname(c.f))}</a></div></section>` : "";
   if (c.q) return top + `<div class="row"><span class="tag">${esc(fname(c.f))}</span><span class="tag ${c.q.own ? "own" : ""}">${c.q.own ? "自作" : "過去問"}</span></div><p class="q">${esc(c.q.q)}</p>
     <div class="opts">${c.q.o.map((o, i) => `<button class="opt ${done ? (i === c.a ? "ok" : i === g ? "ng" : "") : ""}" data-do="ans" data-v="${i}" ${done ? "disabled" : ""}><b>${K[i]}</b><span>${esc(o)}</span>${done && i === c.a ? "<u>正解</u>" : done && i === g ? "<u>選んだ答え</u>" : ""}</button>`).join("")}</div>
@@ -225,6 +225,23 @@ function runView() {
     <div class="pick" style="margin-top:16px">${[...K].map((s, i) => `<button class="opt ${done ? (i === c.a ? "ok" : i === g ? "ng" : "") : ""}" style="display:grid;place-items:center;grid-template-columns:1fr" data-do="ans" data-v="${i}" ${done ? "disabled" : ""}><b>${s}</b></button>`).join("")}</div>
     ${done ? "" : `<button class="link" data-do="ans" data-v="-1">分からない</button>`}` + tail;
 }
+
+// ---------- 詳しい解説（一言の解説をタップすると開く）
+const exEl = $("#ex"), exId = x => x.d === "drill" ? x.key : x.d.slice(4) + "-" + x.key;
+const brief = (id, e) => EXPLAIN.has(id) ? `<button class="exb" data-do="ex" data-id="${esc(id)}">${esc(e)}<br><u>図で詳しく見る</u></button>` : `<p>${esc(e)}</p>`;
+let exList = [];
+function explain(id) {
+  const q = BYID[id], [, s, n] = /^(\w+-a[12])-(\d+)$/.exec(id) || [], m = !q && SETS[s].q[n - 1], x = EXPLAIN.get(id), i = exList.indexOf(id), [t, k] = (s || "").split("-");
+  const mine = s && doc("set-" + s).done && doc("set-" + s).ans?.[n - 1], a = q ? K[q.a] : SETS[s].ans[n - 1];
+  exEl.innerHTML = `<div class="exh"><div><h2 id="exT" tabindex="-1">${esc(q ? x.title : `問${n}　${m.t}`)}</h2><p class="small">${esc(q ? fname(q.f) + "　" + (q.own ? "自作の問題" : `${TNAME[q.t]} 問${q.n}`) : setShort(s) + "　" + fname(m.f))}　正解 <b>${a}</b>${mine ? `　あなたの答え ${mine === "-" ? "なし" : mine}` : ""}</p></div><button class="btn" data-do="exx">閉じる</button></div>
+    <div class="exc">${q ? `<details><summary>問題文を見る</summary><p class="q">${esc(q.q)}</p><p>${q.o.map((o, j) => `<b>${K[j]}</b>　${esc(o)}`).join("<br>")}</p></details>` : ""}<p><b>${esc(q ? q.e : m.e)}</b></p>${x.html}
+    <p class="small">${q ? srcLine(q) : `問題は${ext(pdf(t, k, "qs"), "IPAのPDF")}の問${n}。正解はIPAの解答例による。図と解説は自作で、IPAが確認したものではない`}</p></div>
+    <div class="exf"><button class="btn" data-do="ex" data-id="${esc(exList[i - 1])}" ${i > 0 ? "" : "disabled"}>前の問題</button><span class="small">${i + 1} / ${exList.length}</span><button class="btn" data-do="ex" data-id="${esc(exList[i + 1])}" ${i + 1 < exList.length ? "" : "disabled"}>次の問題</button></div>`;
+  exEl.dataset.id = id; if (!exEl.open) exEl.showModal(); $("#exT").focus({ preventScroll: true });
+}
+exEl.addEventListener("click", ev => { if (ev.target === exEl) return exEl.close(); const e = ev.target.closest("button[data-do]"); if (e && !e.disabled) e.dataset.do === "exx" ? exEl.close() : explain(e.dataset.id); });
+// 閉じたら、最後に見ていた問題の所へ戻る
+exEl.addEventListener("close", () => { const b = [...view.querySelectorAll(".exb")].find(b => b.dataset.id === exEl.dataset.id); exEl.innerHTML = ""; if (b) { b.scrollIntoView({ block: "nearest" }); b.focus({ preventScroll: true }); } });
 
 // ---------- 過去問（採点シート）
 const score = id => { const h = doc("set-" + id).hist; return h && h.length ? h[h.length - 1] : null; };
@@ -250,7 +267,7 @@ function set(id) {
     const wrong = [...a].map((x, i) => i).filter(i => a[i] !== S.ans[i]), s = n - wrong.length, by = {};
     S.q.forEach((q, i) => { const b = by[q.f] ||= [0, 0]; b[1]++; if (a[i] === S.ans[i]) b[0]++; });
     const last = score(id);
-    const one = i => `<div style="display:block"><b>問${i + 1}　${esc(S.q[i].t)}</b><br><span class="small">${a[i] === S.ans[i] ? `<b class="okc">正解</b>　${S.ans[i]}` : `あなたの答え ${a[i] === "-" ? "なし" : a[i]}　正解 ${S.ans[i]}`}　${esc(fname(S.q[i].f))}</span><br>${esc(S.q[i].e)}</div>`;
+    const one = i => `<div style="display:block"><b>問${i + 1}　${esc(S.q[i].t)}</b><br><span class="small">${a[i] === S.ans[i] ? `<b class="okc">正解</b>　${S.ans[i]}` : `あなたの答え ${a[i] === "-" ? "なし" : a[i]}　正解 ${S.ans[i]}`}　${esc(fname(S.q[i].f))}</span>${brief(id + "-" + (i + 1), S.q[i].e)}</div>`;
     const list = (h, x, none) => `<section><h2>${h} ${x.length}問</h2><div class="list" style="margin-top:10px">${x.map(one).join("") || `<div>${none}</div>`}</div></section>`;
     return HEAD(setName(id), "past", "過去問の一覧") + more + `<div class="cols"><section class="card"><p class="big">${s}<span style="font-size:20px"> / ${n}問</span></p><p><b class="${s >= PASS[k] ? "okc" : "ngc"}">${s >= PASS[k] ? "合格点に届いた" : `合格点まであと${PASS[k] - s}問`}</b>　<span class="mute">合格点は${PASS[k]}問${last ? `、${md(last.d)}に採点` : ""}${last && last.t ? `、${last.t}分` : ""}</span></p>
       ${(d.hist || []).length > 1 ? `<p class="mute">これまで：${d.hist.map(h => `${md(h.d)} ${h.s}問`).join("、")}</p>` : ""}
@@ -335,7 +352,7 @@ function tick() {
   }
 }
 setInterval(tick, 1000);
-addEventListener("hashchange", () => { ask = null; if (!/^#(run|note-)/.test(location.hash)) run.on = false; render(); scrollTo(0, 0); });
+addEventListener("hashchange", () => { if (exEl.open) exEl.close(); ask = null; if (!/^#(run|note-)/.test(location.hash)) run.on = false; render(); scrollTo(0, 0); });
 
 // ---------- 操作
 const DO = {
@@ -365,6 +382,7 @@ const DO = {
   nosheet: e => { const id = "set-" + e.dataset.id, a = e.dataset.a; act(id, () => ({ $e: { [`${id}|n|${a}`]: 0 } })); saved(); },
   altadd: e => { const { id, f, b } = e.dataset, x = aux(id).txt?.[f], a = x?.alts.find(y => y.b === b); if (!a) return; const v = ((f === "memo" ? doc(id).memo : doc(id).a?.[f.slice(2)]) + "\n" + a.text).slice(0, 60000); x.sup = { ...x.sup, [a.b]: a.w }; const $e = words(id, f, v); act(id, () => ({ ...f === "memo" ? { memo: v } : { a: { [f.slice(2)]: v } }, $e })); saved(); },
   altno: e => { const { id, f, b } = e.dataset, x = aux(id).txt?.[f], a = x?.alts.find(y => y.b === b); if (!a) return; const v = f === "memo" ? doc(id).memo : doc(id).a?.[f.slice(2)]; x.sup = { ...x.sup, [a.b]: a.w }; const $e = words(id, f, v); act(id, () => ({ $e })); saved(); },
+  ex: e => { exList = [...view.querySelectorAll(".exb")].map(b => b.dataset.id); explain(e.dataset.id); },
   noask: () => { ask = null; render(); },
   grade: e => { const id = e.dataset.id, S = SETS[id], n = S.ans.length, a = (doc("set-" + id).ans || "").padEnd(n, "-");
     if (a.includes("-") && !e.dataset.v) { ask = id; render(); $("#confirm").focus(); return; }

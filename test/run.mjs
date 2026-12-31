@@ -76,8 +76,18 @@ try {
     for (const [id, S] of Object.entries(g.SETS)) { const n = S.ans.length; await go(g, "set-" + id); [...S.ans].forEach((c, i) => { const x = i % 3 ? c : "アイウエ"["アイウエ".indexOf(c) + 1 & 3]; if (i !== 4) Q(g, `.sheet [data-i="${i}"][data-c="${x}"]`).click(); }); Q(g, "[data-do=grade]").click(); Q(g, "#confirm [data-do=grade]").click(); await wait(20);
       const secs = [...g.document.querySelectorAll("#view section")].filter(x => /^(間違えた|正解した)問題/.test(x.querySelector("h2")?.textContent)), rows = secs.map(s => [...s.querySelectorAll(".list > div")]), good = [...S.ans].filter((c, i) => i % 3 && i !== 4).length; assert.deepEqual(rows.map(r => r.length), [n - good, good], id); assert.equal(secs[1].querySelector("h2").textContent, `正解した問題 ${good}問`);
       const seen = new Set(); for (const r of rows.flat()) { const t = r.textContent, i = +/^問(\d+)/.exec(t)[1] - 1; seen.add(i); assert(S.q[i].e.length > 5 && t.includes(S.q[i].e) && t.includes(S.q[i].t), id + i); assert(rows[1].includes(r) ? t.includes("正解　" + S.ans[i]) && !/あなたの答え/.test(t) : t.includes("正解 " + S.ans[i]) && /あなたの答え/.test(t), t); } assert.equal(seen.size, n); all += n; }
-    assert.equal(all, 440); close(g, Dg); }
-  ok("過去問の採点後に、16回440問の全部で、正解した問題の解説も出る");
+    assert.equal(all, 440);
+    // 一言の解説をタップすると、図入りの詳しい解説が開く
+    const E = g.EXPLAIN, ex = Q(g, "#ex"), tx = () => ex.textContent; let n = 0;
+    for (const [id, S] of Object.entries(g.SETS)) { const has = [...S.ans].filter((c, i) => E.has(`${id}-${i + 1}`)).length; await go(g, "set-" + id); const bs = [...g.document.querySelectorAll("#view .exb")]; assert.equal(bs.length, has, id); if (!has) continue;
+      bs[0].click(); assert(ex.open); assert(Q(g, "#ex [data-do=ex]").disabled, "最初の問題では、前へは押せない"); const seen = new Set();
+      for (let k = 0; k < has; k++) { const i = +/^問(\d+)/.exec(Q(g, "#exT").textContent)[1] - 1, q = S.q[i], my = i === 4 ? "なし" : i % 3 ? S.ans[i] : "アイウエ"["アイウエ".indexOf(S.ans[i]) + 1 & 3]; assert(tx().includes(q.t) && tx().includes(q.e) && tx().includes("正解 " + S.ans[i]) && tx().includes("あなたの答え " + my) && tx().includes(`${k + 1} / ${has}`), id + i); assert(ex.querySelector("figure.fig") && !/undefined|NaN/.test(tx())); assert(!Q(g, "#ex img, #ex script")); seen.add(i); n++; const nx = [...g.document.querySelectorAll("#ex [data-do=ex]")][1]; assert.equal(nx.disabled, k === has - 1); if (!nx.disabled) nx.click(); }
+      assert.equal(seen.size, has); const last = ex.dataset.id; Q(g, "[data-do=exx]").click(); assert(!ex.open); assert.equal(g.document.activeElement.dataset.id, last, "閉じると、見ていた問題へ戻る"); }
+    { const id = Object.keys(g.SETS).find(i => E.has(i + "-1")); await go(g, "set-" + id); Q(g, ".exb").click(); assert(ex.open); g.location.hash = "week"; await wait(60); assert(!ex.open, "戻る操作で閉じる"); }
+    // 演習で答えた直後と、終わったあとの一覧からも開く
+    for (const q of [...g.PAST, ...g.OWN].filter(q => E.has(q.id))) { n++; const x = E.get(q.id); assert(x.title); }
+    console.log(`  詳しい解説を ${n}問 開いた`); close(g, Dg); }
+  ok("過去問の採点後に、16回440問の全部で、正解した問題の解説も出る。一言の解説をタップすると、図入りの詳しい解説が開く");
 
   // 10 httpsでない、service workerがない
   w2 = await open(device(), "#log", {}, false); assert(/このブラウザでは使えない/.test(T(w2))); assert.equal(Q(w2, "#save").textContent, "保存済み"); close(w2, device()); close(w, D1);

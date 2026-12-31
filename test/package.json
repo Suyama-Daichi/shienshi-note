@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node merge.mjs && node run.mjs && node sync.mjs"
+    "test": "node explain.mjs && node merge.mjs && node run.mjs && node sync.mjs"
   },
   "keywords": [],
   "author": "",
