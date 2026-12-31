@@ -71,6 +71,14 @@ try {
   const X = "<img src=x onerror=1>"; await load(JSON.stringify({ app: "shienshi-note", format: 1, exportedAt: X, docs: { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000], "o-1": [X, 1, 1, 1], ["__proto__"]: [1, 1, 1, 1] } }, "set-r07a-a1": { ans: X, done: true, hist: [{ d: "2026-12-31", s: X, n: 30 }, { d: "2026-12-31", s: 20, n: 30, t: X }] }, "b-r05a-1": { s1: X, memo: X } } })); Q(w2, "[data-do=imp]").click(); await until(() => /入れ替えた/.test(T(w2)), "imp2"); const d2 = plain(await docs(w2)); assert.deepEqual(d2, { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000] } }, "set-r07a-a1": { hist: [{ d: "2026-12-31", s: 20, n: 30, t: null }] }, "b-r05a-1": { memo: X } }); for (const h of ["log", "past", "set-r07a-a1", "b-r05a-1", "write"]) { await go(w2, h); assert(!Q(w2, "#view img"), h); } close(w2, Dn);
   ok("壊れたファイルや、おかしな中身は受け入れない");
 
+  // 採点後は、16回分の全部で、間違えた問題も正解した問題も、全問の解説が出る
+  { const Dg = device(), g = await open(Dg, "#week"), D = g.Date; g.eval("window.Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(2027, 3, 1, 12); } }"); let all = 0;
+    for (const [id, S] of Object.entries(g.SETS)) { const n = S.ans.length; await go(g, "set-" + id); [...S.ans].forEach((c, i) => { const x = i % 3 ? c : "アイウエ"["アイウエ".indexOf(c) + 1 & 3]; if (i !== 4) Q(g, `.sheet [data-i="${i}"][data-c="${x}"]`).click(); }); Q(g, "[data-do=grade]").click(); Q(g, "#confirm [data-do=grade]").click(); await wait(20);
+      const secs = [...g.document.querySelectorAll("#view section")].filter(x => /^(間違えた|正解した)問題/.test(x.querySelector("h2")?.textContent)), rows = secs.map(s => [...s.querySelectorAll(".list > div")]), good = [...S.ans].filter((c, i) => i % 3 && i !== 4).length; assert.deepEqual(rows.map(r => r.length), [n - good, good], id); assert.equal(secs[1].querySelector("h2").textContent, `正解した問題 ${good}問`);
+      const seen = new Set(); for (const r of rows.flat()) { const t = r.textContent, i = +/^問(\d+)/.exec(t)[1] - 1; seen.add(i); assert(S.q[i].e.length > 5 && t.includes(S.q[i].e) && t.includes(S.q[i].t), id + i); assert(rows[1].includes(r) ? t.includes("正解　" + S.ans[i]) && !/あなたの答え/.test(t) : t.includes("正解 " + S.ans[i]) && /あなたの答え/.test(t), t); } assert.equal(seen.size, n); all += n; }
+    assert.equal(all, 440); close(g, Dg); }
+  ok("過去問の採点後に、16回440問の全部で、正解した問題の解説も出る");
+
   // 10 httpsでない、service workerがない
   w2 = await open(device(), "#log", {}, false); assert(/このブラウザでは使えない/.test(T(w2))); assert.equal(Q(w2, "#save").textContent, "保存済み"); close(w2, device()); close(w, D1);
   ok("service workerが使えない開き方でも、記録は端末に残る");

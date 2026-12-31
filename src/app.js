@@ -250,11 +250,13 @@ function set(id) {
     const wrong = [...a].map((x, i) => i).filter(i => a[i] !== S.ans[i]), s = n - wrong.length, by = {};
     S.q.forEach((q, i) => { const b = by[q.f] ||= [0, 0]; b[1]++; if (a[i] === S.ans[i]) b[0]++; });
     const last = score(id);
+    const one = i => `<div style="display:block"><b>問${i + 1}　${esc(S.q[i].t)}</b><br><span class="small">${a[i] === S.ans[i] ? `<b class="okc">正解</b>　${S.ans[i]}` : `あなたの答え ${a[i] === "-" ? "なし" : a[i]}　正解 ${S.ans[i]}`}　${esc(fname(S.q[i].f))}</span><br>${esc(S.q[i].e)}</div>`;
+    const list = (h, x, none) => `<section><h2>${h} ${x.length}問</h2><div class="list" style="margin-top:10px">${x.map(one).join("") || `<div>${none}</div>`}</div></section>`;
     return HEAD(setName(id), "past", "過去問の一覧") + more + `<div class="cols"><section class="card"><p class="big">${s}<span style="font-size:20px"> / ${n}問</span></p><p><b class="${s >= PASS[k] ? "okc" : "ngc"}">${s >= PASS[k] ? "合格点に届いた" : `合格点まであと${PASS[k] - s}問`}</b>　<span class="mute">合格点は${PASS[k]}問${last ? `、${md(last.d)}に採点` : ""}${last && last.t ? `、${last.t}分` : ""}</span></p>
       ${(d.hist || []).length > 1 ? `<p class="mute">これまで：${d.hist.map(h => `${md(h.d)} ${h.s}問`).join("、")}</p>` : ""}
       <div class="row">${links}${ext(pdf(t, k, "ans"), "IPAの解答例", "btn")}<button class="btn" data-do="redo" data-id="${id}">もう一度解く</button></div></section>
     <section class="card"><h2>分野ごと</h2>${Object.entries(by).sort((x, y) => x[1][0] / x[1][1] - y[1][0] / y[1][1]).map(([f, [o, m]]) => bar(f, o, m)).join("")}</section></div>
-    <section><h2>間違えた問題 ${wrong.length}問</h2><div class="list" style="margin-top:10px">${wrong.map(i => `<div style="display:block"><b>問${i + 1}　${esc(S.q[i].t)}</b><br><span class="small">あなたの答え ${a[i] === "-" ? "なし" : a[i]}　正解 ${S.ans[i]}　${esc(fname(S.q[i].f))}</span><br>${esc(S.q[i].e)}</div>`).join("") || "<div>なし。全問正解。</div>"}</div></section>`;
+    ${list("間違えた問題", wrong, "なし。全問正解。")}${list("正解した問題", [...a].map((x, i) => i).filter(i => a[i] === S.ans[i]), "なし。")}`;
   }
   const cnt = [...a].filter(x => x !== "-").length;
   return HEAD(setName(id), "past", "過去問の一覧") + `<p>別の画面でPDFを開き、答えをここで付ける。途中で閉じても、続きから始められる。</p>${more}
