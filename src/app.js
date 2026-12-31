@@ -19,7 +19,7 @@ const md = s => { const [, m, d] = s.split("-").map(Number); return m + "/" + d;
 const wd = s => "日月火水木金土"[(day(s) + 4) % 7];
 
 // ---------- 記録（1人分のドキュメントの集まり）
-const st = { docs: {}, ready: false, pend: {}, busy: {}, timers: {}, early: [], fail: "" };
+const st = { docs: {}, aux: {}, ready: false, pend: {}, busy: {}, timers: {}, early: [], fail: "" };
 const obj = x => x && typeof x === "object" && !Array.isArray(x);
 const merge = (a, b) => { const o = { ...a }; for (const k in b) o[k] = obj(b[k]) && obj(o[k]) ? merge(o[k], b[k]) : b[k]; return o; };
 const canon = x => JSON.stringify(x, (k, v) => obj(v) ? Object.fromEntries(Object.keys(v).sort().map(i => [i, v[i]])) : v);
@@ -29,10 +29,12 @@ function say() {
   saveEl.className = st.fail ? "bad" : "";
   saveEl.textContent = st.fail || (!st.ready ? (st.early.length ? "記録の読み込み待ち" : "読み込み中") : busy ? "保存しています" : "保存済み");
 }
+const aux = id => st.aux[id] || {};
+const shown = ({ $e, ...p }) => p; // $e は同期のための項目（鍵 → 値）。画面には使わない
 // fn(今のドキュメント) が返した差分を、画面にすぐ反映し、後で保存する
 function act(id, fn, wait = 0) {
   const p = fn(doc(id)); if (!p) return;
-  st.docs[id] = merge(doc(id), p);
+  st.docs[id] = merge(doc(id), shown(p));
   if (!st.ready) { st.early.push([id, fn]); say(); return; }
   st.pend[id] = merge(st.pend[id] || {}, p); say();
   clearTimeout(st.timers[id]); st.timers[id] = setTimeout(() => pump(id), wait);
@@ -42,7 +44,8 @@ async function pump(id, tries = 0) {
   const p = st.busy[id] = st.pend[id]; delete st.pend[id]; say();
   try {
     await STORE.patch(id, p);
-    st.busy[id] = null; if (!Object.keys(st.pend).length) st.fail = "";
+    st.busy[id] = null; if (!Object.keys(st.pend).length) st.fail = ""; SYNC.poke();
+    if (st.again && !dirty()) { st.again = false; reload().catch(() => {}); }
   } catch (e) {
     st.busy[id] = null; st.pend[id] = merge(p, st.pend[id] || {});
     const c = e && e.code;
@@ -55,18 +58,19 @@ async function pump(id, tries = 0) {
 }
 // 端末の中の記録を読み、まだ書いていない分を上に重ねる。別の画面（タブ）で書かれたときも同じ
 async function connect() {
+  STORE.ready().catch(() => {}); // 前の版の記録を、同期できる形に直しておく。失敗しても、次に書くときにやり直す
   const slow = setTimeout(() => { if (!st.ready) { st.fail = "記録を読み込めていません"; say(); render(); } }, 12000);
   STORE.onOther(() => { if (st.ready) reload().catch(() => {}); });
   try { await reload(); } catch { st.fail = "記録を読めません。開き直してください"; say(); render(); }
   clearTimeout(slow);
 }
 async function reload() {
-  const next = await STORE.all(), first = !st.ready, before = canon(st.docs);
-  for (const src of [st.busy, st.pend]) for (const id in src) if (src[id]) next[id] = merge(next[id] || {}, src[id]);
-  st.docs = next;
+  const [next, more] = await STORE.both(), first = !st.ready, before = canon([st.docs, st.aux]);
+  for (const src of [st.busy, st.pend]) for (const id in src) if (src[id]) { next[id] = merge(next[id] || {}, shown(src[id])); if (st.aux[id]) more[id] = st.aux[id]; st.again = true; } // 書き終えたら、もう一度読む
+  st.docs = next; st.aux = more;
   if (first) { st.ready = true; st.fail = ""; const e = st.early; st.early = []; e.forEach(([id, fn]) => act(id, fn)); }
   say();
-  if (first || (canon(st.docs) !== before && !typing() && !run.on)) render();
+  if (first || (canon([st.docs, st.aux]) !== before && !typing() && !run.on)) render();
 }
 // 書いていない分を全部書き終えるまで待つ（最長5秒）。書き終えたらtrue
 const push = () => { for (const id in st.pend) { clearTimeout(st.timers[id]); pump(id); } };
@@ -88,7 +92,20 @@ function allStats() {
   for (const id in SETS) { const q = doc("set-" + id).q || {}; for (const n in q) if (SETS[id].q[n - 1]) out.push({ d: "set-" + id, key: n, f: SETS[id].q[n - 1].f, r: q[n], set: id }); }
   return out;
 }
-const record = (d, key, ok) => act(d, o => ({ q: { [key]: mark(o.q?.[key], ok) } }));
+const record = (d, key, ok) => { const u = STORE.id(), t = today(); act(d, o => ({ q: { [key]: mark(o.q?.[key], ok) }, $e: { [`${d}|e|${u}`]: [key, ok ? 1 : 0, t] } })); };
+// 過去問の答案の名前。採点が済むまで同じ名前を使う。別々の端末で始めた答案は、混ぜずに別々に残る
+const sheetOf = id => { const a = st.aux[id] ||= {}; return a.att ||= STORE.id(); };
+// 文。ほかの端末で書いた文を知らずに消さないよう、「どの文を見て書き直したか」を一緒に残す。eは入力欄
+const field = (id, f) => { const x = aux(id).txt?.[f]; return x ? ` data-b="${esc(x.b)}" data-sup="${esc(JSON.stringify(x.sup))}"` : ""; };
+function words(id, f, v, e) {
+  const x = aux(id).txt?.[f], b = e ? e.dataset.w || e.dataset.b : x?.b, sup = e?.dataset.sup ? JSON.parse(e.dataset.sup) : !e && x ? x.sup : {};
+  const w = b && STORE.isMine(b) ? b : STORE.bid(); if (e) e.dataset.w = w;
+  if (x && x.b !== w) st.again = true; // 見える文と、別の端末の文の組が変わるので、書き終えたら読み直す
+  ((st.aux[id] ||= {}).txt ||= {})[f] = { alts: [], ...x, b: w, sup };
+  return { [`${id}|m|${f}|${w}`]: [v, sup] };
+}
+const other = (id, f) => (aux(id).txt?.[f]?.alts || []).map(a => `<div class="box"><b>別の端末で書いた文</b><span style="white-space:pre-wrap">${esc(a.text)}</span><div class="row" style="margin-top:8px"><button class="btn" data-do="altadd" data-id="${id}" data-f="${f}" data-b="${esc(a.b)}">今の文の下に足す</button><button class="btn" data-do="altno" data-id="${id}" data-f="${f}" data-b="${esc(a.b)}">この文は使わない</button></div></div>`).join("");
+const saved = async () => { await flush(); await reload(); render(); };
 
 // ---------- 日程と、取ってある回
 const examA = () => doc("plan").examA || EXAM.a, examB = () => doc("plan").examB || EXAM.b;
@@ -228,18 +245,19 @@ function set(id) {
   if (held(id)) return HEAD(setName(id), "past", "過去問の一覧") + lockCard(id, "past");
   const S = SETS[id], n = S.ans.length, d = doc("set-" + id), a = (d.ans || "").padEnd(n, "-"), [t, k] = id.split("-"), min = k === "a1" ? 50 : 40;
   const links = `${ext(pdf(t, k, "qs"), "問題のPDFを開く", "btn main")}`;
+  const more = (aux("set-" + id).others || []).map(o => `<div class="box"><b>別の答案</b>${o.late ? "採点の後に、別の端末から届いた答えがある" : "別に始めた、途中の答案がある"}（${o.n} / ${n}問）<div class="row" style="margin-top:8px"><button class="btn" data-do="sheet" data-id="${id}" data-a="${esc(o.att)}">この答案の続きを解く</button><button class="btn" data-do="nosheet" data-id="${id}" data-a="${esc(o.att)}">使わない</button></div></div>`).join("");
   if (d.done) {
     const wrong = [...a].map((x, i) => i).filter(i => a[i] !== S.ans[i]), s = n - wrong.length, by = {};
     S.q.forEach((q, i) => { const b = by[q.f] ||= [0, 0]; b[1]++; if (a[i] === S.ans[i]) b[0]++; });
     const last = score(id);
-    return HEAD(setName(id), "past", "過去問の一覧") + `<div class="cols"><section class="card"><p class="big">${s}<span style="font-size:20px"> / ${n}問</span></p><p><b class="${s >= PASS[k] ? "okc" : "ngc"}">${s >= PASS[k] ? "合格点に届いた" : `合格点まであと${PASS[k] - s}問`}</b>　<span class="mute">合格点は${PASS[k]}問${last ? `、${md(last.d)}に採点` : ""}${last && last.t ? `、${last.t}分` : ""}</span></p>
+    return HEAD(setName(id), "past", "過去問の一覧") + more + `<div class="cols"><section class="card"><p class="big">${s}<span style="font-size:20px"> / ${n}問</span></p><p><b class="${s >= PASS[k] ? "okc" : "ngc"}">${s >= PASS[k] ? "合格点に届いた" : `合格点まであと${PASS[k] - s}問`}</b>　<span class="mute">合格点は${PASS[k]}問${last ? `、${md(last.d)}に採点` : ""}${last && last.t ? `、${last.t}分` : ""}</span></p>
       ${(d.hist || []).length > 1 ? `<p class="mute">これまで：${d.hist.map(h => `${md(h.d)} ${h.s}問`).join("、")}</p>` : ""}
       <div class="row">${links}${ext(pdf(t, k, "ans"), "IPAの解答例", "btn")}<button class="btn" data-do="redo" data-id="${id}">もう一度解く</button></div></section>
     <section class="card"><h2>分野ごと</h2>${Object.entries(by).sort((x, y) => x[1][0] / x[1][1] - y[1][0] / y[1][1]).map(([f, [o, m]]) => bar(f, o, m)).join("")}</section></div>
     <section><h2>間違えた問題 ${wrong.length}問</h2><div class="list" style="margin-top:10px">${wrong.map(i => `<div style="display:block"><b>問${i + 1}　${esc(S.q[i].t)}</b><br><span class="small">あなたの答え ${a[i] === "-" ? "なし" : a[i]}　正解 ${S.ans[i]}　${esc(fname(S.q[i].f))}</span><br>${esc(S.q[i].e)}</div>`).join("") || "<div>なし。全問正解。</div>"}</div></section>`;
   }
   const cnt = [...a].filter(x => x !== "-").length;
-  return HEAD(setName(id), "past", "過去問の一覧") + `<p>別の画面でPDFを開き、答えをここで付ける。途中で閉じても、続きから始められる。</p>
+  return HEAD(setName(id), "past", "過去問の一覧") + `<p>別の画面でPDFを開き、答えをここで付ける。途中で閉じても、続きから始められる。</p>${more}
     <div class="tbar row sp"><span class="clock" data-t0="${d.t0 || ""}" data-min="${min}">${d.t0 ? "" : min + ":00"}</span><span id="cnt">${cnt} / ${n}問</span><div class="row">${d.t0 ? "" : `<button class="btn" data-do="clock" data-id="set-${id}">時間を計る</button>`}${links}</div></div>
     <div class="sheet" data-set="${id}">${[...a].map((x, i) => `<div role="group" aria-label="問${i + 1}"><span>${i + 1}</span>${[...K].map(c => `<button data-do="fill" data-i="${i}" data-c="${c}" aria-pressed="${x === c}">${c}</button>`).join("")}</div>`).join("")}</div>
     ${ask === id ? `<section class="card" id="confirm" tabindex="-1"><p>まだ答えていない問題が${n - cnt}問ある。不正解として採点する。</p><div class="row"><button class="btn main" data-do="grade" data-id="${id}" data-v="1">採点する</button><button class="btn" data-do="noask">戻って答える</button></div></section>` : `<button class="btn main" data-do="grade" data-id="${id}">採点する</button>`}`;
@@ -256,7 +274,7 @@ function kj(id) {
   const k = KJ.find(x => x.id === id); if (!k) return write();
   const d = doc("kj-" + id);
   return HEAD(k.title, "write", "記述の一覧") + `<div class="row"><span class="tag own">自作</span><span class="tag">${esc(fname(k.f))}</span></div><section class="card"><p>${esc(k.s)}</p></section>
-  ${k.q.map((q, i) => `<section class="card"><label for="kj${i}"><b>設問${i + 1}</b>　${esc(q.x)}</label><textarea id="kj${i}" data-do="kja" data-id="${id}" data-i="${i}" data-n="${q.n}">${esc(d.a?.[i])}</textarea><p class="small" id="kjc${i}">${count(d.a?.[i], q.n)}</p>
+  ${k.q.map((q, i) => `<section class="card"><label for="kj${i}"><b>設問${i + 1}</b>　${esc(q.x)}</label><textarea id="kj${i}" data-do="kja" data-id="${id}" data-i="${i}" data-n="${q.n}"${field("kj-" + id, "a." + i)}>${esc(d.a?.[i])}</textarea>${other("kj-" + id, "a." + i)}<p class="small" id="kjc${i}">${count(d.a?.[i], q.n)}</p>
     ${d.open ? `<div class="box"><b>解答の例</b>${esc(q.m)}</div><fieldset><legend>書けた要点に印を付ける</legend>${q.k.map((c, j) => `<label class="chk"><input type="checkbox" id="k${i}_${j}" data-do="kjk" data-id="${id}" data-k="${i}_${j}" ${d.k?.[i + "_" + j] ? "checked" : ""}><span>${esc(c)}</span></label>`).join("")}</fieldset>` : ""}</section>`).join("")}
   <div class="row">${d.open ? `<button class="btn" data-do="kjr" data-id="${id}">書き直す</button>` : `<button class="btn main" data-do="kjo" data-id="${id}">解答の例と要点を見る</button>`}</div><p class="small">自動の採点ではない。例と違う書き方でも、要点が入っていれば印を付けてよい。</p>`;
 }
@@ -267,7 +285,7 @@ function bq(t, n) {
   if (held(t + "-b")) return HEAD(name, "write", "記述の一覧") + lockCard(t + "-b", "write");
   const sc = (k, l) => `<label>${l}<br><input type="number" inputmode="numeric" id="${id + k}" min="0" max="50" data-do="bs" data-id="${id}" data-k="${k}" value="${esc(d[k])}"> 点</label>`;
   return HEAD(name, "write", "記述の一覧") + `<p>${esc(x[2])}</p><div class="tbar row sp"><span class="clock" data-t0="${d.t0 || ""}" data-min="${min}">${d.t0 ? "" : min + ":00"}</span><div class="row">${d.t0 ? `<button class="btn" data-do="unclock" data-id="${id}">時計を戻す</button>` : `<button class="btn" data-do="clock" data-id="${id}">時間を計る</button>`}${ext(pdf(t, "b", "qs"), "問題のPDFを開く", "btn main")}</div></div>
-  <section class="card"><label for="memo"><b>解答とメモ</b></label><textarea id="memo" style="min-height:280px" data-do="memo" data-id="${id}" placeholder="設問1 (1) …">${esc(d.memo)}</textarea></section>
+  <section class="card"><label for="memo"><b>解答とメモ</b></label><textarea id="memo" style="min-height:280px" data-do="memo" data-id="${id}"${field(id, "memo")} placeholder="設問1 (1) …">${esc(d.memo)}</textarea>${other(id, "memo")}</section>
   <section class="card"><h2>答え合わせ</h2><p>解答例で採点し、採点講評で「何が書けていない人が多かったか」を読む。</p><div class="row">${ext(pdf(t, "b", "ans"), "IPAの解答例", "btn")}${ext(pdf(t, "b", "cmnt"), "IPAの採点講評", "btn")}</div>
   <div class="row">${n ? sc("s1", "自己採点（50点満点）") : sc("s1", "1問目（50点満点）") + sc("s2", "2問目（50点満点）")}</div><p class="small">IPAは設問ごとの配点を公表していない。解答例の要点が6割書けたら30点、を目安に付ける。</p></section>`;
 }
@@ -336,24 +354,30 @@ const DO = {
   again: () => { const rev = run.title === "復習"; run.on = false; if (rev) location.hash = "review"; else { const f = Object.keys(FIELDS).find(k => fname(k) === run.title); begin(pickDrill(f || "all", f ? "all" : opt.s, run.ids.length), run.title); } },
   unlock: e => { act("plan", () => ({ open: { [e.dataset.id]: true } })); render(); },
   fill: e => { const box = e.closest(".sheet"), id = box.dataset.set, n = SETS[id].ans.length, i = +e.dataset.i, off = e.getAttribute("aria-pressed") === "true", c = off ? "-" : e.dataset.c;
-    act("set-" + id, o => { const a = [...(o.ans || "").padEnd(n, "-")]; a[i] = c; return { ans: a.join("") }; }, 500);
+    const s = sheetOf("set-" + id); act("set-" + id, o => { const a = [...(o.ans || "").padEnd(n, "-")]; a[i] = c; return { ans: a.join(""), $e: { [`set-${id}|c|${s}|${i}`]: c } }; }, 500);
     e.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.c === c)); $("#cnt").textContent = [...doc("set-" + id).ans].filter(x => x !== "-").length + " / " + n + "問"; },
-  clock: e => { const t = Date.now(); act(e.dataset.id, () => ({ t0: t })); render(); },
+  clock: e => { const t = Date.now(), id = e.dataset.id, s = id.startsWith("set-") && sheetOf(id); act(id, () => ({ t0: t, ...s && { $e: { [`${id}|t|${s}`]: t } } })); render(); },
   unclock: e => { act(e.dataset.id, () => ({ t0: null })); render(); },
+  // 別の答案に切り替える。採点済みの答案なら、写しを作って続ける
+  sheet: e => { const id = "set-" + e.dataset.id, a = e.dataset.a, o = (aux(id).others || []).find(x => x.att === a); if (!o) return; const s = STORE.id(), $e = {}; if (o.late) { $e[`${id}|n|${a}`] = 0; [...o.ans].forEach((c, i) => { if (c !== "-") $e[`${id}|c|${s}|${i}`] = c; }); } else $e[`${id}|n|${a}`] = 1; act(id, () => ({ done: false, ans: o.ans, t0: o.t0, $e })); saved(); },
+  nosheet: e => { const id = "set-" + e.dataset.id, a = e.dataset.a; act(id, () => ({ $e: { [`${id}|n|${a}`]: 0 } })); saved(); },
+  altadd: e => { const { id, f, b } = e.dataset, x = aux(id).txt?.[f], a = x?.alts.find(y => y.b === b); if (!a) return; const v = ((f === "memo" ? doc(id).memo : doc(id).a?.[f.slice(2)]) + "\n" + a.text).slice(0, 60000); x.sup = { ...x.sup, [a.b]: a.w }; const $e = words(id, f, v); act(id, () => ({ ...f === "memo" ? { memo: v } : { a: { [f.slice(2)]: v } }, $e })); saved(); },
+  altno: e => { const { id, f, b } = e.dataset, x = aux(id).txt?.[f], a = x?.alts.find(y => y.b === b); if (!a) return; const v = f === "memo" ? doc(id).memo : doc(id).a?.[f.slice(2)]; x.sup = { ...x.sup, [a.b]: a.w }; const $e = words(id, f, v); act(id, () => ({ $e })); saved(); },
   noask: () => { ask = null; render(); },
   grade: e => { const id = e.dataset.id, S = SETS[id], n = S.ans.length, a = (doc("set-" + id).ans || "").padEnd(n, "-");
     if (a.includes("-") && !e.dataset.v) { ask = id; render(); $("#confirm").focus(); return; }
-    ask = null; const d = ymd(), t = Date.now();
-    act("set-" + id, o => { const b = (o.ans || a).padEnd(n, "-"), q = {}; let s = 0; for (let i = 0; i < n; i++) { const ok = b[i] === S.ans[i]; s += ok; q[i + 1] = mark(o.q?.[i + 1], ok); }
-      const min = o.t0 ? Math.round((t - o.t0) / 6e4) : 0; return { ans: b, done: true, t0: null, q, hist: [...(o.hist || []), { d, s, n, t: min > 0 && min < 240 ? min : null }].slice(-10) }; });
+    ask = null; const d = ymd(), t = Date.now(), D = "set-" + id, s0 = sheetOf(D), u = STORE.id(), dn = today();
+    act("set-" + id, o => { const b = (o.ans || a).padEnd(n, "-"), q = {}; let s = 0, oks = ""; for (let i = 0; i < n; i++) { const ok = b[i] === S.ans[i]; s += ok; oks += +ok; q[i + 1] = mark(o.q?.[i + 1], ok); }
+      const min = o.t0 ? Math.round((t - o.t0) / 6e4) : 0; const h = { d, s, n, t: min > 0 && min < 240 ? min : null }; return { ans: b, done: true, t0: null, q, hist: [...(o.hist || []), h].slice(-10), $e: { [`${D}|g|${u}`]: { att: s0, a: b, ok: oks, d: dn, h } } }; });
+    delete st.aux[D].att;
     const w = PLAN.flatMap(w => w.t).find(x => x.go === "set-" + id); if (w) act("plan", () => ({ done: { [w.id]: true } }));
     render(); scrollTo(0, 0); },
-  redo: e => { act("set-" + e.dataset.id, () => ({ done: false, ans: "", t0: null })); render(); scrollTo(0, 0); },
-  kja: e => { $("#kjc" + e.dataset.i).textContent = count(e.value, +e.dataset.n); const v = e.value; act("kj-" + e.dataset.id, () => ({ a: { [e.dataset.i]: v } }), 900); },
+  redo: e => { const id = "set-" + e.dataset.id; delete (st.aux[id] ||= {}).att; const s = sheetOf(id); act(id, () => ({ done: false, ans: "", t0: null, $e: { [`${id}|n|${s}`]: 1 } })); render(); scrollTo(0, 0); },
+  kja: e => { $("#kjc" + e.dataset.i).textContent = count(e.value, +e.dataset.n); const v = e.value, $e = words("kj-" + e.dataset.id, "a." + e.dataset.i, v, e); act("kj-" + e.dataset.id, () => ({ a: { [e.dataset.i]: v }, $e }), 900); },
   kjk: e => { const v = e.checked; act("kj-" + e.dataset.id, () => ({ k: { [e.dataset.k]: v } })); },
   kjo: e => { act("kj-" + e.dataset.id, () => ({ open: true })); render(); },
-  kjr: e => { const k = KJ.find(x => x.id === e.dataset.id), a = {}, c = {}; k.q.forEach((q, i) => { a[i] = ""; q.k.forEach((_, j) => c[i + "_" + j] = false); }); act("kj-" + e.dataset.id, () => ({ open: false, a, k: c })); render(); scrollTo(0, 0); },
-  memo: e => { const v = e.value.slice(0, 60000); act(e.dataset.id, () => ({ memo: v }), 900); },
+  kjr: e => { const k = KJ.find(x => x.id === e.dataset.id), a = {}, c = {}, $e = {}; k.q.forEach((q, i) => { a[i] = ""; if (doc("kj-" + e.dataset.id).a?.[i]) Object.assign($e, words("kj-" + e.dataset.id, "a." + i, "")); q.k.forEach((_, j) => c[i + "_" + j] = false); }); act("kj-" + e.dataset.id, () => ({ open: false, a, k: c, $e })); render(); scrollTo(0, 0); },
+  memo: e => { const v = e.value.slice(0, 60000), $e = words(e.dataset.id, "memo", v, e); act(e.dataset.id, () => ({ memo: v, $e }), 900); },
   bs: e => { const v = e.value === "" ? "" : Math.max(0, Math.min(50, Math.round(+e.value) || 0)); act(e.dataset.id, () => ({ [e.dataset.k]: v }), 600); }
 };
 view.addEventListener("click", ev => { const e = ev.target.closest("button[data-do]"); if (e && !e.disabled) DO[e.dataset.do](e); });
@@ -371,7 +395,7 @@ function start() {
     Object.assign(opt, s.opt); wk = s.wk ?? null;
   } else s = null;
   render(); say(); connect().then(() => { if (s?.y) scrollTo(0, s.y); });
-  PWA.attach({ flush, stash, reload: async () => { await reload(); render(); }, refresh: () => { if (location.hash === "#log" && !typing()) render(); } });
+  PWA.attach({ flush, stash, merged: reload, reload: async () => { await reload(); render(); }, refresh: () => { if (location.hash === "#log" && !typing()) render(); } });
 }
 start();
 }

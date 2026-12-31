@@ -1,52 +1,13 @@
 // 実際のdist/を手元のサーバーから配り、sw.jsを模擬の環境で動かして確かめる。ブラウザそのものは使っていない
-import { JSDOM } from "jsdom"; import { IDBFactory, IDBKeyRange } from "fake-indexeddb"; import vm from "node:vm"; import fs from "node:fs"; import path from "node:path"; import assert from "node:assert"; import { spawn, execFileSync } from "node:child_process"; import { fileURLToPath } from "node:url"; import { webcrypto } from "node:crypto";
+// ここで使うのは、同期の機能がないただの静的なサーバー。同期は sync.mjs で試す
+import fs from "node:fs"; import path from "node:path"; import assert from "node:assert"; import { spawn, execFileSync } from "node:child_process"; import { fileURLToPath } from "node:url"; import { rig, wait, until, ok, plain, Q, T, go, docs } from "./harness.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url)), root = "/tmp/pwa-www", site = root + "/apps/shienshi", DATA = process.env.DATA || path.join(here, "../data");
-const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (f, m, ms = 6000) => { for (let i = 0; i < ms / 20; i++) { if (await f()) return; await wait(20); } throw new Error("timeout: " + m); };
 const build = (d = DATA) => console.log("  " + execFileSync("node", [path.join(here, "../build.mjs"), d], { env: { ...process.env, OUT: site } }).toString().trim());
 fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(site, { recursive: true }); build();
 const PORT = 18473, ORIGIN = `http://127.0.0.1:${PORT}`, URL0 = ORIGIN + "/apps/shienshi/";
 let srv; const up = async () => { srv = spawn("python3", ["-I", "-m", "http.server", String(PORT), "--bind", "127.0.0.1", "--directory", root], { stdio: "ignore" }); await until(() => fetch(URL0).then(r => r.ok, () => false), "server"); }, down = async () => { srv.kill(); await until(() => fetch(URL0).then(() => false, () => true), "down"); };
-const ok = m => console.log("ok  " + m);
 
-// ---- service workerの模擬（登録、install、waiting、activate、fetch、控え）
-const caches0 = new Map();
-const caches = { open: async n => { if (!caches0.has(n)) caches0.set(n, new Map()); const m = caches0.get(n); return { addAll: async rs => { const got = await Promise.all(rs.map(async r => { const x = await fetch(r); if (!x.ok) throw new TypeError("bad " + r.url); return [r.url, x.status, [...x.headers], await x.arrayBuffer(), x.redirected]; })); got.forEach(g => m.set(g[0], g)); }, match: async u => { const g = m.get(String(u)); return g && new Response(g[3], { status: g[1], headers: g[2] }); } }; }, keys: async () => [...caches0.keys()], delete: async n => caches0.delete(n) };
-class Reg extends EventTarget { active = null; waiting = null; installing = null; src = null; clients = new Set();
-  async update() { const src = await (await fetch(URL0 + "sw.js")).text(); if (src === this.src) return; this.src = src;
-    const w = new Worker_(src, this); this.installing = w; this.dispatchEvent(new Event("updatefound"));
-    try { await w.fire("install"); } catch (e) { this.src = null; w.set("redundant"); this.installing = null; return "fail"; }
-    this.installing = null; this.waiting = w; w.set("installed"); if (!this.active || w.skip) await this.activate(); }
-  async activate() { const w = this.waiting; if (!w) return; this.waiting = null; this.active = w; w.set("activating"); await w.fire("activate"); w.set("activated"); }
-}
-class Worker_ extends EventTarget { state = "installing"; h = {}; skip = false;
-  constructor(src, reg) { super(); const self = { location: new URL(URL0 + "sw.js"), addEventListener: (t, f) => this.h[t] = f, skipWaiting: () => { this.skip = true; return reg.activate(); }, clients: { claim: () => { for (const c of reg.clients) c.claim(this); } } }; self.self = self;
-    vm.runInNewContext(src, { self, caches, URL, Request, Response, Promise, Object, fetch: (...a) => fetch(...a) }); }
-  set(s) { this.state = s; this.dispatchEvent(new Event("statechange")); }
-  async fire(t, x = {}) { const ps = []; this.h[t]?.({ ...x, waitUntil: p => ps.push(p) }); await Promise.all(ps); }
-  postMessage(d) { setTimeout(() => this.fire("message", { data: d }), 1); }
-  async get(url) { let p; this.h.fetch({ request: new Request(url), respondWith: q => p = q }); return p ? p : fetch(url); } }
-const reg = new Reg();
-
-// ---- 画面（jsdom）。IndexedDB、sessionStorage、localStorageは「端末」ごとに引き継ぐ
-const device = () => ({ idb: new IDBFactory(), ls: {}, bcs: new Set() }); const D1 = device();
-async function open(dev, hash = "", tab = {}, sw = true) {
-  const ctl = sw ? reg.active : null, get = async u => { const r = await (ctl ? ctl.get(u) : fetch(u)); assert(r.ok, u); return r.text(); };
-  const html = await get(URL0), srcs = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]); assert(!/https?:\/\//.test(html), "外部の参照がない");
-  const w = new JSDOM(html.replace(/<script src=.*?<\/script>/g, ""), { url: URL0 + hash, runScripts: "outside-only", pretendToBeVisual: true }).window;
-  w.errs = []; w.addEventListener("error", e => w.errs.push(e.message)); w.addEventListener("unhandledrejection", e => w.errs.push(String(e.reason))); w.reloads = 0;
-  w.scrollTo = () => {}; w.Element.prototype.scrollIntoView = () => {}; w.matchMedia = () => ({ matches: false }); w.indexedDB = dev.idb; w.IDBKeyRange = IDBKeyRange; w.online = true;
-  Object.defineProperty(w.navigator, "onLine", { get: () => w.online }); w.URL.createObjectURL = b => { w.blob = b; return "blob:x"; }; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () { w.saved = this.download; };
-  w.BroadcastChannel = class { constructor() { dev.bcs.add(this); this.w = w; } postMessage() { for (const b of dev.bcs) if (b !== this && !b.w.gone) setTimeout(() => b.onmessage?.({}), 1); } };
-  for (const [k, v] of Object.entries(tab.ss || {})) w.sessionStorage.setItem(k, v); for (const [k, v] of Object.entries(dev.ls)) w.localStorage.setItem(k, v);
-  const c = new EventTarget(); c.controller = ctl; c.claim = x => { if (w.gone) return; c.controller = x; c.dispatchEvent(new Event("controllerchange")); };
-  c.register = async (u, o) => { assert.equal(new URL(u, URL0).href, URL0 + "sw.js"); assert.equal(o.updateViaCache, "none"); reg.clients.add(c); const p = reg.update(); if (!reg.active && !reg.installing) await wait(1); p.catch(() => {}); return reg; }; c.ready = until(() => reg.active, "active").then(() => reg);
-  if (sw) Object.defineProperty(w.navigator, "serviceWorker", { value: c, configurable: true });
-  // jsdomのlocation.reloadは差し替えられないので、文字列を置き換えて呼ばれた回数を数える
-  for (const s of srcs) w.eval((await get(new URL(s, URL0).href)).replaceAll("location.reload()", "(window.reloads++)"));
-  await wait(150); return w;
-}
-const close = (w, dev) => { w.dispatchEvent(new w.Event("pagehide")); w.gone = true; const ss = {}, l = {}; for (let i = 0; i < w.sessionStorage.length; i++) ss[w.sessionStorage.key(i)] = w.sessionStorage.getItem(w.sessionStorage.key(i)); for (let i = 0; i < w.localStorage.length; i++) l[w.localStorage.key(i)] = w.localStorage.getItem(w.localStorage.key(i)); dev.ls = l; for (const c of reg.clients) if (c === w.navigator.serviceWorker) reg.clients.delete(c); assert.deepEqual(w.errs, []); return { ss }; };
-const Q = (w, s) => w.document.querySelector(s), T = w => Q(w, "#view").textContent, go = async (w, h) => { w.location.hash = h; await wait(40); }, docs = w => w.STORE.all(), plain = x => JSON.parse(JSON.stringify(x));
+const { device, open, close } = rig(URL0), D1 = device(), reg = D1.reg, caches0 = D1.caches0;
 
 try {
   await up();
@@ -57,7 +18,7 @@ try {
 
   // 2 初回の表示、保存
   let w = await open(D1); await until(() => reg.active, "sw active"); assert.equal(Q(w, "#save").textContent, "保存済み"); assert(Q(w, "#bar").hidden, "初回は更新のお知らせを出さない"); assert.equal(w.reloads, 0);
-  await go(w, "log"); assert(/ブラウザのデータを消すと、記録も消える/.test(T(w))); assert(/オフライン使える/.test(T(w)), T(w));
+  await go(w, "log"); assert(/ブラウザのデータを消すと、記録も消える/.test(T(w))); assert(/オフライン使える/.test(T(w)), T(w)); await until(() => /このサーバーには同期の機能がない/.test(T(w)), "同期なし"); assert(Q(w, "#sync").hidden); assert(!Q(w, "[data-do=sync]"));
   await go(w, "set-r07a-a1"); for (const [i, c] of [[0, "イ"], [1, "ウ"], [2, "ア"]]) Q(w, `.sheet [data-i="${i}"][data-c="${c}"]`).click(); const t1 = close(w, D1); await wait(100); // 0.5秒待たずに閉じる
   w = await open(D1, "#set-r07a-a1"); assert.equal((await docs(w))["set-r07a-a1"].ans.slice(0, 4), "イウア-"); assert.equal(Q(w, "#cnt").textContent, "3 / 30問");
   ok("すぐ閉じても、解答欄は残る");
@@ -105,7 +66,7 @@ try {
   Q(w2, "[data-do=undo]").click(); await until(() => /戻した/.test(T(w2)), "undo"); assert.deepEqual(plain(await docs(w2)), mine);
   ok("書き出したファイルを別の端末で読み込むと、記録が同じになる。1回分は元に戻せる");
   for (const bad of ["{", "{}", '{"app":"shienshi-note","format":2,"docs":{"plan":{}}}', '{"app":"shienshi-note","format":1,"docs":{"x":{}}}']) { await load(bad); assert.deepEqual(plain(await docs(w2)), mine); assert(!Q(w2, "[data-do=imp]")); assert(Q(w2, "#dmsg").textContent.length > 5); }
-  const X = "<img src=x onerror=1>"; await load(JSON.stringify({ app: "shienshi-note", format: 1, exportedAt: X, docs: { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000], "o-1": [X, 1, 1, 1], ["__proto__"]: [1, 1, 1, 1] } }, "set-r07a-a1": { ans: X, done: true, hist: [{ d: "2026-12-31", s: X, n: 30 }, { d: "2026-12-31", s: 20, n: 30, t: X }] }, "b-r05a-1": { s1: X, memo: X } } })); Q(w2, "[data-do=imp]").click(); await until(() => /入れ替えた/.test(T(w2)), "imp2"); const d2 = plain(await docs(w2)); assert.deepEqual(d2, { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000] } }, "set-r07a-a1": { done: true, hist: [{ d: "2026-12-31", s: 20, n: 30, t: null }] }, "b-r05a-1": { memo: X } }); for (const h of ["log", "past", "set-r07a-a1", "b-r05a-1", "write"]) { await go(w2, h); assert(!Q(w2, "#view img"), h); } close(w2, Dn);
+  const X = "<img src=x onerror=1>"; await load(JSON.stringify({ app: "shienshi-note", format: 1, exportedAt: X, docs: { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000], "o-1": [X, 1, 1, 1], ["__proto__"]: [1, 1, 1, 1] } }, "set-r07a-a1": { ans: X, done: true, hist: [{ d: "2026-12-31", s: X, n: 30 }, { d: "2026-12-31", s: 20, n: 30, t: X }] }, "b-r05a-1": { s1: X, memo: X } } })); Q(w2, "[data-do=imp]").click(); await until(() => /入れ替えた/.test(T(w2)), "imp2"); const d2 = plain(await docs(w2)); assert.deepEqual(d2, { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000] } }, "set-r07a-a1": { hist: [{ d: "2026-12-31", s: 20, n: 30, t: null }] }, "b-r05a-1": { memo: X } }); for (const h of ["log", "past", "set-r07a-a1", "b-r05a-1", "write"]) { await go(w2, h); assert(!Q(w2, "#view img"), h); } close(w2, Dn);
   ok("壊れたファイルや、おかしな中身は受け入れない");
 
   // 10 httpsでない、service workerがない
