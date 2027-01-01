@@ -44,7 +44,7 @@ window.PWA = (() => {
   // ---- オフライン
   const net = () => { const off = navigator.onLine === false; netEl.hidden = !off; document.body.classList.toggle("off", off); };
   addEventListener("online", net); addEventListener("offline", net); net();
-  document.addEventListener("click", ev => { const a = ev.target.closest?.('a[target="_blank"],a[href^="intent:"]'); if (a && navigator.onLine === false) { ev.preventDefault(); bar("オフラインなので、PDFや外部の資料は開けない。ネットにつながってから開く。"); } });
+  document.addEventListener("click", ev => { const a = ev.target.closest?.('a[target="_blank"]'); if (a && navigator.onLine === false) { ev.preventDefault(); bar("オフラインなので、PDFや外部の資料は開けない。ネットにつながってから開く。"); } });
 
   // ---- ホーム画面に追加
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.prompt = e; S.app?.refresh(); });

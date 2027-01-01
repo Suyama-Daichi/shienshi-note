@@ -112,14 +112,7 @@ const examA = () => doc("plan").examA || EXAM.a, examB = () => doc("plan").examB
 const held = id => HOLD[id] && today() < day(HOLD[id][0]) && !doc("plan").open?.[id] ? HOLD[id] : null;
 const setName = id => { const [t, k] = id.split("-"); return TERM[t] + " " + (k === "a1" ? "科目A-1（午前Ⅰ）" : "科目A-2（午前Ⅱ）"); };
 const setShort = id => { const [t, k] = id.split("-"); return TERM[t] + " " + (k === "a1" ? "A-1" : "A-2"); };
-const web = (u, t, c = "") => `<a class="${c}" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`;
-// PDF。Androidでは、ブラウザの中ではなくPDFを読めるアプリで、できれば隣に並べて開く（FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_LAUNCH_ADJACENT）。
-// 開けるアプリがなければ、browser_fallback_url によりブラウザで開く。targetを付けると空の画面が先に開くので、付けない。
-// https://developer.chrome.com/docs/android/intents ／ https://developer.android.com/develop/ui/views/layout/support-multi-window-mode
-const ANDROID = navigator.userAgentData?.platform === "Android" || /\bAndroid\b/.test(navigator.userAgent);
-const intent = u => `intent:${u.replace(/^https:/, "")}#Intent;scheme=https;action=android.intent.action.VIEW;type=application/pdf;launchFlags=0x10001000;S.browser_fallback_url=${encodeURIComponent(u)};end`;
-const ext = (u, t, c = "") => ANDROID && /^https:[^#;]+\.pdf$/.test(u) ? `<a class="${c}" href="${esc(intent(u))}">${esc(t)}</a>` : web(u, t, c);
-const qsPdf = (u, c) => ext(u, "問題のPDFを開く", c) + (ANDROID ? web(u, "ブラウザで開く", "link") : "");
+const ext = (u, t, c = "") => `<a class="${c}" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`;
 const fname = f => FIELDS[f][0];
 const HEAD = (t, back, bt) => (back ? `<a class="go" href="#${back}">${esc(bt || "戻る")}</a>` : "") + `<h1>${esc(t)}</h1>`;
 
@@ -228,7 +221,7 @@ function runView() {
     ${done ? "" : `<button class="link" data-do="ans" data-v="-1">分からない</button>`}` + tail;
   const [t, k] = c.set.split("-");
   return top + `<div class="row"><span class="tag">${esc(fname(c.f))}</span><span class="tag">過去問の復習</span></div><h2>${esc(setName(c.set))} 問${c.key}</h2>
-    <p>問題文はIPAのPDFで開く。解いたら、答えを選ぶ。</p><div class="row">${qsPdf(pdf(t, k, "qs"), "btn")}</div>
+    <p>問題文はIPAのPDFで開く。解いたら、答えを選ぶ。</p>${ext(pdf(t, k, "qs"), "問題のPDFを開く", "btn")}
     <div class="pick" style="margin-top:16px">${[...K].map((s, i) => `<button class="opt ${done ? (i === c.a ? "ok" : i === g ? "ng" : "") : ""}" style="display:grid;place-items:center;grid-template-columns:1fr" data-do="ans" data-v="${i}" ${done ? "disabled" : ""}><b>${s}</b></button>`).join("")}</div>
     ${done ? "" : `<button class="link" data-do="ans" data-v="-1">分からない</button>`}` + tail;
 }
@@ -268,7 +261,7 @@ function set(id) {
   if (!SETS[id]) return past();
   if (held(id)) return HEAD(setName(id), "past", "過去問の一覧") + lockCard(id, "past");
   const S = SETS[id], n = S.ans.length, d = doc("set-" + id), a = (d.ans || "").padEnd(n, "-"), [t, k] = id.split("-"), min = k === "a1" ? 50 : 40;
-  const links = qsPdf(pdf(t, k, "qs"), "btn main");
+  const links = `${ext(pdf(t, k, "qs"), "問題のPDFを開く", "btn main")}`;
   const more = (aux("set-" + id).others || []).map(o => `<div class="box"><b>別の答案</b>${o.late ? "採点の後に、別の端末から届いた答えがある" : "別に始めた、途中の答案がある"}（${o.n} / ${n}問）<div class="row" style="margin-top:8px"><button class="btn" data-do="sheet" data-id="${id}" data-a="${esc(o.att)}">この答案の続きを解く</button><button class="btn" data-do="nosheet" data-id="${id}" data-a="${esc(o.att)}">使わない</button></div></div>`).join("");
   if (d.done) {
     const wrong = [...a].map((x, i) => i).filter(i => a[i] !== S.ans[i]), s = n - wrong.length, by = {};
@@ -310,7 +303,7 @@ function bq(t, n) {
   const name = TERM[t] + " 科目B（午後）" + (n ? ` 問${n}` : ""), id = bKey(t, n), d = doc(id), min = n ? 75 : 150;
   if (held(t + "-b")) return HEAD(name, "write", "記述の一覧") + lockCard(t + "-b", "write");
   const sc = (k, l) => `<label>${l}<br><input type="number" inputmode="numeric" id="${id + k}" min="0" max="50" data-do="bs" data-id="${id}" data-k="${k}" value="${esc(d[k])}"> 点</label>`;
-  return HEAD(name, "write", "記述の一覧") + `<p>${esc(x[2])}</p><div class="tbar row sp"><span class="clock" data-t0="${d.t0 || ""}" data-min="${min}">${d.t0 ? "" : min + ":00"}</span><div class="row">${d.t0 ? `<button class="btn" data-do="unclock" data-id="${id}">時計を戻す</button>` : `<button class="btn" data-do="clock" data-id="${id}">時間を計る</button>`}${qsPdf(pdf(t, "b", "qs"), "btn main")}</div></div>
+  return HEAD(name, "write", "記述の一覧") + `<p>${esc(x[2])}</p><div class="tbar row sp"><span class="clock" data-t0="${d.t0 || ""}" data-min="${min}">${d.t0 ? "" : min + ":00"}</span><div class="row">${d.t0 ? `<button class="btn" data-do="unclock" data-id="${id}">時計を戻す</button>` : `<button class="btn" data-do="clock" data-id="${id}">時間を計る</button>`}${ext(pdf(t, "b", "qs"), "問題のPDFを開く", "btn main")}</div></div>
   <section class="card"><label for="memo"><b>解答とメモ</b></label><textarea id="memo" style="min-height:280px" data-do="memo" data-id="${id}"${field(id, "memo")} placeholder="設問1 (1) …">${esc(d.memo)}</textarea>${other(id, "memo")}</section>
   <section class="card"><h2>答え合わせ</h2><p>解答例で採点し、採点講評で「何が書けていない人が多かったか」を読む。</p><div class="row">${ext(pdf(t, "b", "ans"), "IPAの解答例", "btn")}${ext(pdf(t, "b", "cmnt"), "IPAの採点講評", "btn")}</div>
   <div class="row">${n ? sc("s1", "自己採点（50点満点）") : sc("s1", "1問目（50点満点）") + sc("s2", "2問目（50点満点）")}</div><p class="small">IPAは設問ごとの配点を公表していない。解答例の要点が6割書けたら30点、を目安に付ける。</p></section>`;

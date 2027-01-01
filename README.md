@@ -4,7 +4,6 @@
 
 - `src/` 画面、保存、更新、同期。`data/` 問題、要点、計画、図入りの詳しい解説（`data-ex-*.js`。書き方は `src/explain.js` の先頭）
 - `server/server.py` 静的ファイルを配り、記録を合わせるサーバー。python3の標準ライブラリだけで動く
-- PDFのリンクは、AndroidではPDFを読める別のアプリに渡し、できれば隣に並べて開く（`src/app.js` の `intent`）。ほかの端末では、ふつうのリンク
 - `release/` 置くためのzipと、その版の手順書
 - `DEPLOY.md` 手順書の元（版とsha256は `pack.sh` が入れる）
 
