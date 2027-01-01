@@ -9,7 +9,7 @@ window.SYNC = (() => {
   // 画面の上：短く。記録の画面：詳しく
   function show() {
     el.hidden = S.has === false || (!S.at && !S.busy && !S.why);
-    el.className = S.why || S.left ? "wait" : ""; el.textContent = S.busy && !S.at ? "同期しています" : S.left ? `未同期 ${S.left}件` : S.why ? "未同期" : S.at ? `同期 ${hm(S.at)}` : "";
+    el.className = (S.why || S.left ? "wait" : "") + (S.busy ? " run" : ""); el.textContent = S.busy && !S.at ? "同期しています" : S.left ? `未同期 ${S.left}件` : S.why ? "未同期" : S.at ? `同期 ${hm(S.at)}` : "";
     // 記録の画面は、書き換わる所だけを直す（1分ごとに全体を描き直さない）
     const put = (i, t) => { const e = document.getElementById(i); if (e) e.textContent = t; }; put("syst", state()); put("syat", when()); put("sylf", S.left + "件");
     const b = document.querySelector("[data-do=sync]"); if (b) b.disabled = S.busy; if (was !== S.has) { was = S.has; S.app?.refresh(); }

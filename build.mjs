@@ -1,7 +1,7 @@
 // 使い方：node build.mjs [問題データのフォルダ]。src/ と data/ から、置くだけで動く dist/ を作る
 import fs from "node:fs"; import path from "node:path"; import { createHash } from "node:crypto"; import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url)), src = path.join(here, "src"), out = process.env.OUT || path.join(here, "dist"), data = process.argv[2] || path.join(here, "data");
-const DATA = ["data-sets1.js", "data-sets2.js", "data-drill-past.js", "data-drill-own.js", "data-notes.js", "data-plan.js"], CODE = ["explain.js", "merge.js", "store.js", "sync.js", "pwa.js", "app.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-180.png"];
+const DATA = ["data-sets1.js", "data-sets2.js", "data-drill-past.js", "data-drill-own.js", "data-notes.js", "data-plan.js"], CODE = ["busy.js", "explain.js", "merge.js", "store.js", "sync.js", "pwa.js", "app.js", "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-180.png"];
 const hash = (b, a = "sha256", e = "base64") => createHash(a).update(b).digest(e), files = {};
 const EX = fs.readdirSync(data).filter(f => /^data-ex-[\w-]+\.js$/.test(f)).sort(); // 詳しい解説
 for (const f of [...DATA, ...EX]) files[f] = fs.readFileSync(path.join(data, f));

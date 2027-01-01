@@ -19,8 +19,8 @@ window.PWA = (() => {
   // ---- 更新。本人が押したときだけ入れ替える。押したら、記録を書き終えてから読み直す
   const offer = () => bar("新しい版がある。解いている途中の答えと入力は残る。", "更新する", update);
   async function leave(go) {
-    const b = $("#barGo"); if (b) b.disabled = true;
-    if (!await S.app.flush()) { bar("記録を保存できていないので、更新していない。少し待って、もう一度押す。", "更新する", () => leave(go)); return; }
+    const b = $("#barGo"), end = BUSY.start("更新しています", 20000); if (b) b.disabled = true; // 読み直すと、画面ごと新しくなる
+    if (!await S.app.flush()) { end(); bar("記録を保存できていないので、更新していない。少し待って、もう一度押す。", "更新する", () => leave(go)); return; }
     S.app.stash(); go();
   }
   const update = () => leave(() => { const w = reg?.waiting; if (!w) { location.reload(); return; } S.asked = true; w.postMessage("SKIP_WAITING"); });
@@ -45,6 +45,10 @@ window.PWA = (() => {
   const net = () => { const off = navigator.onLine === false; netEl.hidden = !off; document.body.classList.toggle("off", off); };
   addEventListener("online", net); addEventListener("offline", net); net();
   document.addEventListener("click", ev => { const a = ev.target.closest?.('a[target="_blank"]'); if (a && navigator.onLine === false) { ev.preventDefault(); bar("オフラインなので、PDFや外部の資料は開けない。ネットにつながってから開く。"); } });
+  // PDFや外部の資料は、開くまで間がある。その画面が前に出るか、4秒たつまで表示する
+  let opening = () => {}; const opened = () => opening();
+  document.addEventListener("click", ev => { const a = ev.target.closest?.('a[target="_blank"]'); if (!a || ev.defaultPrevented) return; opening(); opening = BUSY.start(/\.pdf$/.test(a.href) ? "PDFを開いています" : "資料を開いています", 4000); });
+  addEventListener("visibilitychange", opened); addEventListener("pagehide", opened); addEventListener("blur", opened);
 
   // ---- ホーム画面に追加
   addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.prompt = e; S.app?.refresh(); });
@@ -70,17 +74,17 @@ window.PWA = (() => {
   }
   const say = m => { S.msg = m; S.app.refresh(); };
   const ACT = {
-    exp: async () => {
+    exp: () => BUSY.run("書き出しています", async () => {
       if (!await S.app.flush()) return say("まだ保存できていない記録がある。少し待って、もう一度押す。");
       const d = await STORE.dump(), docs = d.docs, a = document.createElement("a"), u = URL.createObjectURL(new Blob([pack(d)], { type: "application/json" }));
       a.href = u; a.download = `shienshi-kiroku-${stamp()}.json`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 6e4);
       ls.set("exp", String(Date.now())); keep(true); say(`書き出した（${sum(docs)}）。端末の「ダウンロード」にある。`);
-    },
-    file: async e => { const f = e.files[0]; if (!f) return; try { if (f.size > 8e6) throw new Error("ファイルが大きすぎる。"); S.load = unpack(await f.text()); S.now = sum(await STORE.all()); say(""); } catch (x) { S.load = null; say(x.message); } },
+    }),
+    file: async e => { const f = e.files[0]; if (!f) return; await BUSY.run("ファイルを読み込んでいます", async () => { try { if (f.size > 8e6) throw new Error("ファイルが大きすぎる。"); S.load = unpack(await f.text()); S.now = sum(await STORE.all()); say(""); } catch (x) { S.load = null; say(x.message); } }); },
     impno: () => { S.load = null; say(""); },
-    imp: async () => { const l = S.load; if (!l) return; if (!await S.app.flush()) return say("まだ保存できていない記録がある。少し待って、もう一度押す。"); try { await STORE.replace(l); S.load = null; S.before = true; await S.app.reload(); SYNC.poke(); say("記録を入れ替えた。"); } catch { say("入れ替えられなかった。今の記録はそのまま残っている。"); } },
-    undo: async () => { const b = await STORE.before(); if (!b || !await S.app.flush()) return; try { await STORE.replace(b); await S.app.reload(); SYNC.poke(); say("入れ替える前の記録に戻した。もう一度押すと、戻す前に返る。"); } catch { say("戻せなかった。"); } },
-    sync: () => SYNC.now(),
+    imp: async () => { const l = S.load; if (!l) return; await BUSY.run("記録を入れ替えています", async () => { if (!await S.app.flush()) return say("まだ保存できていない記録がある。少し待って、もう一度押す。"); try { await STORE.replace(l); S.load = null; S.before = true; await S.app.reload(); SYNC.poke(); say("記録を入れ替えた。"); } catch { say("入れ替えられなかった。今の記録はそのまま残っている。"); } }); },
+    undo: () => BUSY.run("前の記録に戻しています", async () => { const b = await STORE.before(); if (!b || !await S.app.flush()) return; try { await STORE.replace(b); await S.app.reload(); SYNC.poke(); say("入れ替える前の記録に戻した。もう一度押すと、戻す前に返る。"); } catch { say("戻せなかった。"); } }),
+    sync: () => BUSY.run("同期しています", SYNC.now),
     inst: async () => { const p = S.prompt; if (!p) return; S.prompt = null; await p.prompt(); S.app.refresh(); }
   };
   function card() {

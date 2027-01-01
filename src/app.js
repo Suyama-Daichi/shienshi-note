@@ -26,7 +26,7 @@ const canon = x => JSON.stringify(x, (k, v) => obj(v) ? Object.fromEntries(Objec
 const doc = id => st.docs[id] || {};
 function say() {
   const busy = Object.keys(st.pend).length || Object.values(st.busy).some(Boolean);
-  saveEl.className = st.fail ? "bad" : "";
+  saveEl.className = st.fail ? "bad" : !st.ready || busy ? "run" : "";
   saveEl.textContent = st.fail || (!st.ready ? (st.early.length ? "記録の読み込み待ち" : "読み込み中") : busy ? "保存しています" : "保存済み");
 }
 const aux = id => st.aux[id] || {};
@@ -105,7 +105,7 @@ function words(id, f, v, e) {
   return { [`${id}|m|${f}|${w}`]: [v, sup] };
 }
 const other = (id, f) => (aux(id).txt?.[f]?.alts || []).map(a => `<div class="box"><b>別の端末で書いた文</b><span style="white-space:pre-wrap">${esc(a.text)}</span><div class="row" style="margin-top:8px"><button class="btn" data-do="altadd" data-id="${id}" data-f="${f}" data-b="${esc(a.b)}">今の文の下に足す</button><button class="btn" data-do="altno" data-id="${id}" data-f="${f}" data-b="${esc(a.b)}">この文は使わない</button></div></div>`).join("");
-const saved = async () => { await flush(); await reload(); render(); };
+const saved = () => BUSY.run("保存しています", async () => { await flush(); await reload(); render(); });
 
 // ---------- 日程と、取ってある回
 const examA = () => doc("plan").examA || EXAM.a, examB = () => doc("plan").examB || EXAM.b;
@@ -342,6 +342,7 @@ function route() {
 function render() {
   const [tab, fn] = route();
   $("#nav").innerHTML = NAV.map(([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ""}>${t}</a>`).join("");
+  if (!st.ready && !st.fail) return; // 読み終えるまでは、空の記録で画面を作らず、index.htmlの読み込み中の表示のままにする
   view.innerHTML = fn(); tick();
 }
 function tick() {

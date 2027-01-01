@@ -19,6 +19,10 @@ try {
   ok("manifestとアイコンが、公式の条件を満たす。サブディレクトリでも住所が合う");
 
   // 2 初回の表示、保存
+  { // 記録を読み終えるまでは、回る印を出し、空の記録の画面は出さない。JavaScriptが動く前から出ている
+    const h = await (await fetch(URL0)).text(); assert(/<main[^>]*><div class="load" role="status"><i class="spin">/.test(h)); const X = device(); let go1; const hold = new Promise(r => go1 = r), idb = X.idb; X.idb = { open: (...a) => { const r = {}; hold.then(() => { const q = idb.open(...a); for (const k of ["onupgradeneeded", "onsuccess", "onerror"]) q[k] = e => { r.result = q.result; r[k]?.(e); }; }); return r; } };
+    const x = await open(X, "#set-r07a-a1", {}, false); assert(Q(x, "#view .load .spin")); assert(!Q(x, ".sheet")); assert(Q(x, "#nav a")); assert.equal(Q(x, "#save").className, "run"); go1(); await until(() => Q(x, ".sheet"), "読み終えたら画面が出る"); assert(!Q(x, ".load")); assert.equal(Q(x, "#save").className, ""); x.gone = true;
+    ok("起動中は、記録を読み終えるまで回る印が出る"); }
   let w = await open(D1); await until(() => reg.active, "sw active"); assert.equal(Q(w, "#save").textContent, "保存済み"); assert(Q(w, "#bar").hidden, "初回は更新のお知らせを出さない"); assert.equal(w.reloads, 0);
   await go(w, "log"); assert(/ブラウザのデータを消すと、記録も消える/.test(T(w))); assert(/オフライン使える/.test(T(w)), T(w)); await until(() => /このサーバーには同期の機能がない/.test(T(w)), "同期なし"); assert(Q(w, "#sync").hidden); assert(!Q(w, "[data-do=sync]"));
   await go(w, "set-r07a-a1"); for (const [i, c] of [[0, "イ"], [1, "ウ"], [2, "ア"]]) Q(w, `.sheet [data-i="${i}"][data-c="${c}"]`).click(); const t1 = close(w, D1); await wait(100); // 0.5秒待たずに閉じる
@@ -31,6 +35,12 @@ try {
   const hs = ["notes", "drill", "past", "write", "log", "review", ...w.NOTES.map(n => "note-" + n.id), ...Object.keys(w.SETS).map(s => "set-" + s), ...w.KJ.map(k => "kj-" + k.id), ...w.BQ.map(b => `b-${b[0]}-${b[1]}`)];
   for (const h of hs) { await go(w, h); assert(T(w).length > 12 && !/undefined|NaN|\[object/.test(T(w)), h); }
   await go(w, "set-r07a-a1"); assert.equal(Q(w, "#cnt").textContent, "3 / 30問"); const pdf = Q(w, "a[target=_blank]"), ev = new w.MouseEvent("click", { bubbles: true, cancelable: true }); assert.equal(pdf.dispatchEvent(ev), false); assert(/オフラインなので/.test(Q(w, "#bar").textContent));
+  // 3b 待っている間の表示
+  w.online = true; await go(w, "set-r07a-a1"); const wb = Q(w, "#busy"), wt = () => wb.hidden ? "" : wb.textContent, tapA = a => a.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
+  assert.equal(wt(), ""); tapA(Q(w, "a[href$='.pdf']")); assert.equal(wt(), "PDFを開いています"); w.dispatchEvent(new w.Event("blur")); assert.equal(wt(), "", "PDFの画面が前に出たら消す");
+  const e1 = w.BUSY.start("一つ目"), e2 = w.BUSY.start("二つ目", 60); assert.equal(wt(), "二つ目"); await wait(90); assert.equal(wt(), "一つ目"); e1(); e1(); assert.equal(wt(), ""); e2(); await assert.rejects(w.BUSY.run("失敗", async () => { assert.equal(wt(), "失敗"); throw new Error("x"); })); assert.equal(wt(), "", "失敗しても残らない");
+  w.online = false; tapA(Q(w, "a[href$='.pdf']")); assert.equal(wt(), "", "オフラインでは出さない");
+  ok("PDFを開くときなど、待っている間だけ表示が出る。失敗しても残らない");
   await go(w, "drill"); Q(w, '[data-do=opt][value="5"]').click(); Q(w, "[data-do=start]").click(); await wait(40); for (let i = 0; i < 2; i++) { Q(w, ".opt").click(); Q(w, "[data-do=next]").click(); } await wait(80); assert.equal(Object.keys((await docs(w)).drill.q).length, 2);
   ok(`サーバーを止めた状態で開き直し、${hs.length}画面を表示。解答も保存できる。PDFは開けないと知らせる`);
 
@@ -47,7 +57,7 @@ try {
   // 6 更新
   fs.writeFileSync(site + "/data-drill-own.js", newOwn); await reg.update(); await until(() => !Q(w, "#bar").hidden, "bar"); assert(/新しい版がある/.test(Q(w, "#bar").textContent)); assert(reg.waiting); assert.equal(w.reloads, 0); assert.equal(Q(w, ".q").textContent, q3);
   const other = await open(D1, "#kj-k1"); assert(!other.NEWVER); const ta = Q(other, "#kj0"); ta.focus(); ta.value = "書いている途中"; ta.dispatchEvent(new other.Event("input", { bubbles: true }));
-  Q(w, "#barGo").click(); await until(() => w.reloads === 1, "reload"); assert.equal(reg.waiting, null); assert.deepEqual([...caches0.keys()].length, 1);
+  Q(w, "#barGo").click(); assert.equal(Q(w, "#busy").textContent, "更新しています"); assert(!Q(w, "#busy").hidden); await until(() => w.reloads === 1, "reload"); assert.equal(reg.waiting, null); assert.deepEqual([...caches0.keys()].length, 1);
   assert.equal(other.reloads, 0, "ほかの画面は勝手に読み直さない"); await until(() => /別の画面で新しい版/.test(Q(other, "#bar").textContent), "other bar"); assert.equal(Q(other, "#kj0").value, "書いている途中"); Q(other, "#barGo").click(); await until(() => other.reloads === 1, "other reload");
   tab = close(w, D1); close(other, D1); w = await open(D1, "#run", tab); assert.equal(w.NEWVER, 1); assert.equal(Q(w, ".q").textContent, q3); assert.equal((await docs(w))["kj-k1"].a[0], "書いている途中"); assert.equal((await docs(w))["set-r07a-a1"].ans.slice(0, 3), "イウア"); assert.equal(Object.keys((await docs(w)).drill.q).length, 3);
   ok("更新は押したときだけ。更新の後も、記録、途中の問題、書きかけの文が残る");
