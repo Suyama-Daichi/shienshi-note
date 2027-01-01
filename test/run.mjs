@@ -34,6 +34,16 @@ try {
   await go(w, "drill"); Q(w, '[data-do=opt][value="5"]').click(); Q(w, "[data-do=start]").click(); await wait(40); for (let i = 0; i < 2; i++) { Q(w, ".opt").click(); Q(w, "[data-do=next]").click(); } await wait(80); assert.equal(Object.keys((await docs(w)).drill.q).length, 2);
   ok(`サーバーを止めた状態で開き直し、${hs.length}画面を表示。解答も保存できる。PDFは開けないと知らせる`);
 
+  // 3b PDFは、Androidだけ別のアプリへ渡す。ほかの端末は、これまでどおり
+  const links = async dev => { const x = await open(dev), all = []; for (const h of hs) { await go(x, h); for (const a of x.document.querySelectorAll("#view a[href*='.pdf']")) all.push([h, a.getAttribute("href"), a.target, a.textContent]); } close(x, dev); return all; };
+  await up(); const AD = Object.assign(device(), { ua: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36" }), IP = Object.assign(device(), { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1" });
+  const la = await links(AD), li = await links(IP), app = la.filter(l => l[1].startsWith("intent:")), web = la.filter(l => !l[1].startsWith("intent:"));
+  assert(li.length > 10 && li.every(l => /^https:\/\/\S+\.pdf$/.test(l[1]) && l[2] === "_blank" && l[3] !== "ブラウザで開く"), "iPhoneは、これまでと同じ ");
+  assert.deepEqual(app.map(l => [l[0], l[3]]), li.map(l => [l[0], l[3]]), "同じ場所に、同じ名前で出る"); assert(web.length > 5 && web.every(l => l[2] === "_blank" && l[3] === "ブラウザで開く"));
+  app.forEach((l, i) => { const m = l[1].match(/^intent:(\/\/\S+\.pdf)#Intent;scheme=https;action=android\.intent\.action\.VIEW;type=application\/pdf;launchFlags=0x10001000;S\.browser_fallback_url=([^;]+);end$/); assert(m, l[1]); assert.equal("https:" + m[1], li[i][1]); assert.equal(decodeURIComponent(m[2]), li[i][1]); assert.equal(l[2], ""); });
+  await down();
+  ok(`PDFのリンク${app.length}か所は、Androidでは別のアプリへ渡し、iPhoneではこれまでどおり開く`);
+
   // 4 途中で裏で閉じられても、同じ問題から続く
   const q3 = Q(w, ".q").textContent; Q(w, ".opt").click(); const got = Q(w, "#ans h2").textContent; let tab = close(w, D1); w = await open(D1, "#run", tab); assert.equal(Q(w, ".q")?.textContent, q3); assert.equal(Q(w, "#ans h2").textContent, got); assert.equal(Object.keys((await docs(w)).drill.q).length, 3);
   ok("解いている途中で読み直しても、同じ問題と答えから続く");

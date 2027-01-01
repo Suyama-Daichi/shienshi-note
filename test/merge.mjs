@@ -79,7 +79,7 @@ try {
   // 世代：次の日の最初の書き込みの前に残る。戻すと、端末は全部を送り直す
   const gen = DATA + "/generations"; let g = fs.readdirSync(gen); assert.equal(g.length, 1); fs.renameSync(`${gen}/${g[0]}`, `${gen}/20260101.sqlite`); const size = got.size; await sync([["plan|l|fixed", t(20000), true]], 0, db); g = fs.readdirSync(gen).sort(); assert.equal(g.length, 2); await down();
   assert.match(execFileSync("python3", [...args, "--restore", `${gen}/${g[1]}`]).toString(), new RegExp(`${size}件`)); await up(); r = await sync([], 5, db); assert(r.reset && r.db !== db); await down();
-  for (let i = 1; i <= 40; i++) fs.writeFileSync(`${gen}/202501${String(i).padStart(2, "0")}.sqlite`, ""); for (const f of fs.readdirSync(gen)) if (/^2026/.test(f)) fs.rmSync(`${gen}/${f}`); await up(); await sync([["plan|l|fixed", t(30000), true]]); assert.equal(fs.readdirSync(gen).filter(f => f.endsWith(".sqlite")).length, 30); await down();
+  for (let i = 1; i <= 40; i++) fs.writeFileSync(`${gen}/202501${String(i).padStart(2, "0")}.sqlite`, ""); for (const f of fs.readdirSync(gen)) if (!/^202501/.test(f)) fs.rmSync(`${gen}/${f}`); await up(); await sync([["plan|l|fixed", t(30000), true]]); assert.equal(fs.readdirSync(gen).filter(f => f.endsWith(".sqlite")).length, 30); await down();
   assert.throws(() => execFileSync("python3", ["-I", args[1], "--data", SITE + "/d", "--site", SITE], { stdio: "pipe" }), /外に置く/);
   ok("サーバー：強制終了しても壊れない。1日1つ、30個まで世代を残し、そこから戻せる");
   console.log("全部通った");
