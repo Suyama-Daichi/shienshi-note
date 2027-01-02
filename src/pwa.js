@@ -36,10 +36,22 @@ window.PWA = (() => {
       reg = await navigator.serviceWorker.register("sw.js", { scope: "./", updateViaCache: "none" }); seen = Date.now();
       if (reg.waiting && navigator.serviceWorker.controller) offer();
       watch(reg.installing); reg.addEventListener("updatefound", () => watch(reg.installing));
-      navigator.serviceWorker.ready.then(() => { S.sw = "ok"; S.app.refresh(); });
+      navigator.serviceWorker.ready.then(() => { S.sw = "ok"; S.app.refresh(); setTimeout(pics, 2000); });
     } catch { S.sw = navigator.serviceWorker.controller ? "ok" : "ng"; S.app.refresh(); }
   }
   addEventListener("visibilitychange", () => { if (!document.hidden && reg && Date.now() - seen > 30 * 6e4) { seen = Date.now(); reg.update().catch(() => {}); } });
+
+  // ---- 問題の図と科目Bのページ。控えに無いものを、使っている間に1枚ずつ取っておく（取るのも置くのも sw.js の仕事）。隠れたり、つながらなくなったりしたら止まり、次に開いたときに続ける
+  let pulling = false;
+  async function pics() {
+    if (pulling || !navigator.serviceWorker?.controller || !window.caches || document.hidden || navigator.onLine === false) return; pulling = true;
+    try {
+      const all = QTEXT.files(), c = await caches.open(KEY + new URL("./", location.href).pathname + ":img"), got = new Set((await c.keys()).map(r => r.url)), miss = all.filter(f => !got.has(new URL(f, location.href).href)); let bad = 0;
+      S.pics = [all.length - miss.length, all.length]; S.app.refresh();
+      if (!navigator.connection?.saveData) for (const f of miss) { if (document.hidden || navigator.onLine === false || bad > 2) break; try { const r = await fetch(f); if (!r.ok) throw 0; await r.arrayBuffer(); if (++S.pics[0] % 20 === 0) S.app.refresh(); } catch { bad++; } }
+    } catch {} pulling = false; S.app.refresh();
+  }
+  addEventListener("online", pics); addEventListener("visibilitychange", pics);
 
   // ---- オフライン
   const net = () => { const off = navigator.onLine === false; netEl.hidden = !off; document.body.classList.toggle("off", off); };
@@ -91,7 +103,7 @@ window.PWA = (() => {
     const off = { ok: "使える", wait: "準備している", http: "使えない（httpsのアドレスで開くと使える）", none: "このブラウザでは使えない", ng: "準備できなかった。ネットにつながっているときに開き直す" }[S.sw], ex = +ls.get("exp");
     return `<section class="card" id="device"><h2>この端末の記録</h2>
       <p>記録は、この端末のブラウザの中に保存している。${SYNC.can() ? "ほかの端末とは、このアプリを配っているサーバーを通して合わせる。オフラインで解いた分は、次につながったときに合わさる。" : "ブラウザのデータを消すと、記録も消える。"}ときどき書き出しておく。</p>
-      <div class="list">${SYNC.rows()}<div><span>最後の書き出し</span><span class="small">${ex ? when(ex) : "まだない"}</span></div><div><span>オフライン</span><span class="small">${off}</span></div><div><span>空き容量が減ったときの自動の削除</span><span class="small">${S.kept ? "されない" : "されることがある"}</span></div></div>
+      <div class="list">${SYNC.rows()}<div><span>最後の書き出し</span><span class="small">${ex ? when(ex) : "まだない"}</span></div><div><span>オフライン</span><span class="small">${off}</span></div>${S.pics ? `<div><span>問題の図と科目Bのページ</span><span class="small">${S.pics[0] < S.pics[1] ? `${S.pics[1]}枚のうち${S.pics[0]}枚をオフラインで見られる` : "全部オフラインで見られる"}</span></div>` : ""}<div><span>空き容量が減ったときの自動の削除</span><span class="small">${S.kept ? "されない" : "されることがある"}</span></div></div>
       ${S.load ? `<div class="box"><b>読み込むファイル</b>${esc(when(S.load.at))}に書き出し。${sum(S.load.docs)}<br><b style="margin-top:8px">今のこの端末</b>${esc(S.now)}</div><p>今の記録を、ファイルの記録に入れ替える。二つを足し合わせることはしない。${SYNC.can() ? "同期しているほかの端末の記録も、同じように入れ替わる。" : ""}</p><div class="row"><button class="btn main" data-do="imp">入れ替える</button><button class="btn" data-do="impno">やめる</button></div>`
         : `<div class="row"><button class="btn main" data-do="exp">記録を書き出す</button><label class="btn" for="impf">記録を読み込む</label><input class="vh" type="file" id="impf" accept=".json,application/json" data-do="file">${S.before ? `<button class="btn" data-do="undo">入れ替える前に戻す</button>` : ""}${SYNC.can() ? `<button class="btn" data-do="sync" ${SYNC.busy() ? "disabled" : ""}>今すぐ同期</button>` : ""}</div>`}
       <p role="status" id="dmsg">${esc(S.msg)}</p>

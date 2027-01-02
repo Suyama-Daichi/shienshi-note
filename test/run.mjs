@@ -7,7 +7,7 @@ fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(site, { recursiv
 const PORT = 18473, ORIGIN = `http://127.0.0.1:${PORT}`, URL0 = ORIGIN + "/apps/shienshi/";
 let srv; process.on("exit", () => srv?.kill()); const up = async () => { srv = spawn("python3", ["-I", "-m", "http.server", String(PORT), "--bind", "127.0.0.1", "--directory", root], { stdio: "ignore" }); await until(() => fetch(URL0).then(r => r.ok, () => false), "server"); }, down = async () => { srv.kill(); await until(() => fetch(URL0).then(() => false, () => true), "down"); };
 
-const { device, open, close } = rig(URL0), D1 = device(), reg = D1.reg, caches0 = D1.caches0;
+const { device, open, close } = rig(URL0), D1 = device(), reg = D1.reg, caches0 = D1.caches0, vers = () => [...caches0.keys()].filter(k => !k.endsWith(":img")); // 画像の控えは、版とは別
 
 try {
   await up();
@@ -55,15 +55,15 @@ try {
   ok("解いている途中で読み直しても、同じ問題と答えから続く");
 
   // 5 中途半端な配置は受け入れない
-  await up(); const D2 = fs.mkdtempSync("/tmp/pwa-data-"); for (const f of fs.readdirSync(DATA)) if (/^data-/.test(f)) fs.copyFileSync(path.join(DATA, f), path.join(D2, f)); const v1 = reg.active, own = path.join(D2, "data-drill-own.js"); fs.writeFileSync(own, fs.readFileSync(own, "utf8") + "\nwindow.NEWVER = 1;\n");
+  await up(); const D2 = fs.mkdtempSync("/tmp/pwa-data-"); for (const f of fs.readdirSync(DATA)) if (/^data-/.test(f)) fs.copyFileSync(path.join(DATA, f), path.join(D2, f)); for (const d of ["q", "img"]) fs.cpSync(path.join(DATA, d), path.join(D2, d), { recursive: true }); const v1 = reg.active, own = path.join(D2, "data-drill-own.js"); fs.writeFileSync(own, fs.readFileSync(own, "utf8") + "\nwindow.NEWVER = 1;\n");
   const keepOwn = fs.readFileSync(site + "/data-drill-own.js"); build(D2); const newOwn = fs.readFileSync(site + "/data-drill-own.js"); fs.writeFileSync(site + "/data-drill-own.js", keepOwn);
-  assert.equal(await reg.update(), "fail"); assert.equal(reg.active, v1); assert.equal(caches0.size, 1); assert(Q(w, "#bar").hidden);
+  assert.equal(await reg.update(), "fail"); assert.equal(reg.active, v1); assert.equal(vers().length, 1); assert(Q(w, "#bar").hidden);
   ok("ファイルの置き換えが途中のときは、古い版のまま動く");
 
   // 6 更新
   fs.writeFileSync(site + "/data-drill-own.js", newOwn); await reg.update(); await until(() => !Q(w, "#bar").hidden, "bar"); assert(/新しい版がある/.test(Q(w, "#bar").textContent)); assert(reg.waiting); assert.equal(w.reloads, 0); assert.equal(Q(w, ".q").textContent, q3);
   const other = await open(D1, "#kj-k1"); assert(!other.NEWVER); const ta = Q(other, "#kj0"); ta.focus(); ta.value = "書いている途中"; ta.dispatchEvent(new other.Event("input", { bubbles: true }));
-  Q(w, "#barGo").click(); assert.equal(Q(w, "#busy").textContent, "更新しています"); assert(!Q(w, "#busy").hidden); await until(() => w.reloads === 1, "reload"); assert.equal(reg.waiting, null); assert.deepEqual([...caches0.keys()].length, 1);
+  Q(w, "#barGo").click(); assert.equal(Q(w, "#busy").textContent, "更新しています"); assert(!Q(w, "#busy").hidden); await until(() => w.reloads === 1, "reload"); assert.equal(reg.waiting, null); assert.deepEqual(vers().length, 1);
   assert.equal(other.reloads, 0, "ほかの画面は勝手に読み直さない"); await until(() => /別の画面で新しい版/.test(Q(other, "#bar").textContent), "other bar"); assert.equal(Q(other, "#kj0").value, "書いている途中"); Q(other, "#barGo").click(); await until(() => other.reloads === 1, "other reload");
   tab = close(w, D1); close(other, D1); w = await open(D1, "#run", tab); assert.equal(w.NEWVER, 1); assert.equal(Q(w, ".q").textContent, q3); assert.equal((await docs(w))["kj-k1"].a[0], "書いている途中"); assert.equal((await docs(w))["set-r07a-a1"].ans.slice(0, 3), "イウア"); assert.equal(Object.keys((await docs(w)).drill.q).length, 3);
   ok("更新は押したときだけ。更新の後も、記録、途中の問題、書きかけの文が残る");
@@ -84,7 +84,7 @@ try {
   Q(w2, "[data-do=undo]").click(); await until(() => /戻した/.test(T(w2)), "undo"); assert.deepEqual(plain(await docs(w2)), mine);
   ok("書き出したファイルを別の端末で読み込むと、記録が同じになる。1回分は元に戻せる");
   for (const bad of ["{", "{}", '{"app":"shienshi-note","format":2,"docs":{"plan":{}}}', '{"app":"shienshi-note","format":1,"docs":{"x":{}}}']) { await load(bad); assert.deepEqual(plain(await docs(w2)), mine); assert(!Q(w2, "[data-do=imp]")); assert(Q(w2, "#dmsg").textContent.length > 5); }
-  const X = "<img src=x onerror=1>"; await load(JSON.stringify({ app: "shienshi-note", format: 1, exportedAt: X, docs: { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000], "o-1": [X, 1, 1, 1], ["__proto__"]: [1, 1, 1, 1] } }, "set-r07a-a1": { ans: X, done: true, hist: [{ d: "2026-12-31", s: X, n: 30 }, { d: "2026-12-31", s: 20, n: 30, t: X }] }, "b-r05a-1": { s1: X, memo: X } } })); Q(w2, "[data-do=imp]").click(); await until(() => /入れ替えた/.test(T(w2)), "imp2"); const d2 = plain(await docs(w2)); assert.deepEqual(d2, { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000] } }, "set-r07a-a1": { hist: [{ d: "2026-12-31", s: 20, n: 30, t: null }] }, "b-r05a-1": { memo: X } }); for (const h of ["log", "past", "set-r07a-a1", "b-r05a-1", "write"]) { await go(w2, h); assert(!Q(w2, "#view img"), h); } close(w2, Dn);
+  const X = "<img src=x onerror=1>"; await load(JSON.stringify({ app: "shienshi-note", format: 1, exportedAt: X, docs: { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000], "o-1": [X, 1, 1, 1], ["__proto__"]: [1, 1, 1, 1] } }, "set-r07a-a1": { ans: X, done: true, hist: [{ d: "2026-12-31", s: X, n: 30 }, { d: "2026-12-31", s: 20, n: 30, t: X }] }, "b-r05a-1": { s1: X, memo: X } } })); Q(w2, "[data-do=imp]").click(); await until(() => /入れ替えた/.test(T(w2)), "imp2"); const d2 = plain(await docs(w2)); assert.deepEqual(d2, { drill: { q: { "p-r03h1-1": [1, 0, 1, 20000] } }, "set-r07a-a1": { hist: [{ d: "2026-12-31", s: 20, n: 30, t: null }] }, "b-r05a-1": { memo: X } }); for (const h of ["log", "past", "set-r07a-a1", "b-r05a-1", "write"]) { await go(w2, h); assert(!Q(w2, '#view img:not([src^="img/"]), #view img[onerror]'), h); } close(w2, Dn);
   ok("壊れたファイルや、おかしな中身は受け入れない");
 
   // 採点後は、16回分の全部で、間違えた問題も正解した問題も、全問の解説が出る
@@ -97,7 +97,7 @@ try {
     const E = g.EXPLAIN, ex = Q(g, "#ex"), tx = () => ex.textContent; let n = 0;
     for (const [id, S] of Object.entries(g.SETS)) { const has = [...S.ans].filter((c, i) => E.has(`${id}-${i + 1}`)).length; await go(g, "set-" + id); const bs = [...g.document.querySelectorAll("#view .exb")]; assert.equal(bs.length, has, id); if (!has) continue;
       bs[0].click(); assert(ex.open); assert(Q(g, "#ex [data-do=ex]").disabled, "最初の問題では、前へは押せない"); const seen = new Set();
-      for (let k = 0; k < has; k++) { const i = +/^問(\d+)/.exec(Q(g, "#exT").textContent)[1] - 1, q = S.q[i], my = i === 4 ? "なし" : i % 3 ? S.ans[i] : "アイウエ"["アイウエ".indexOf(S.ans[i]) + 1 & 3]; assert(tx().includes(q.t) && tx().includes(q.e) && tx().includes("正解 " + S.ans[i]) && tx().includes("あなたの答え " + my) && tx().includes(`${k + 1} / ${has}`), id + i); assert(ex.querySelector("figure.fig") && !/undefined|NaN/.test(tx())); assert(!Q(g, "#ex img, #ex script")); seen.add(i); n++; const nx = [...g.document.querySelectorAll("#ex [data-do=ex]")][1]; assert.equal(nx.disabled, k === has - 1); if (!nx.disabled) nx.click(); }
+      for (let k = 0; k < has; k++) { const i = +/^問(\d+)/.exec(Q(g, "#exT").textContent)[1] - 1, q = S.q[i], my = i === 4 ? "なし" : i % 3 ? S.ans[i] : "アイウエ"["アイウエ".indexOf(S.ans[i]) + 1 & 3]; assert(tx().includes(q.t) && tx().includes(q.e) && tx().includes("正解 " + S.ans[i]) && tx().includes("あなたの答え " + my) && tx().includes(`${k + 1} / ${has}`), id + i); assert(ex.querySelector("figure.fig") && !/undefined|NaN/.test(tx())); assert(!Q(g, "#ex figure img, #ex script")); seen.add(i); n++; const nx = [...g.document.querySelectorAll("#ex [data-do=ex]")][1]; assert.equal(nx.disabled, k === has - 1); if (!nx.disabled) nx.click(); }
       assert.equal(seen.size, has); const last = ex.dataset.id; Q(g, "[data-do=exx]").click(); assert(!ex.open); assert.equal(g.document.activeElement.dataset.id, last, "閉じると、見ていた問題へ戻る"); }
     { const id = Object.keys(g.SETS).find(i => E.has(i + "-1")); await go(g, "set-" + id); Q(g, ".exb").click(); assert(ex.open); g.location.hash = "week"; await wait(60); assert(!ex.open, "戻る操作で閉じる"); }
     // 演習で答えた直後と、終わったあとの一覧からも開く

@@ -202,6 +202,9 @@ function review() {
     <section><h2>分野で選ぶ</h2><div class="row" style="margin-top:10px">${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([f, n]) => `<button class="btn" data-do="revf" data-f="${f}">${esc(fname(f))} ${n}</button>`).join("")}</div></section>` : `<section class="card"><p>今日復習する問題はない。</p><a class="btn main" href="#drill">演習へ</a></section>`);
 }
 const srcLine = q => q.own ? `自作の問題${q.ref ? `。根拠：${ext(q.ref[1], q.ref[0])}（確認日 ${CHECKED}）` : ""}` : `出典：${TNAME[q.t]} 問${q.n}（IPA）${q.m ? `。一部改変（${esc(q.m)}）` : ""}。解説は自作`;
+// 過去問の回の問題の出典。PDFから文字に起こし、図を切り出しているので、そのことも書く
+const TYPE = k => k === "a1" ? "午前Ⅰ" : k === "a2" ? "午前Ⅱ" : "午後";
+const qsrc = (id, n) => { const [t, k] = id.split("-"); return `出典：${TERM[t]} ${k === "a1" ? "" : "情報処理安全確保支援士試験 "}${TYPE(k)}${n ? ` 問${n}` : ""}（IPA）${k === "b" ? "。PDFのページの余白を切り取って載せている" : "。PDFから文字に起こし、図は切り出して載せている"}`; };
 const curQ = () => { const x = run.ids[run.i]; if (!x) return null; if (x.d === "drill") { const q = BYID[x.key]; return { ...x, f: q.f, a: q.a, q }; } const id = x.d.slice(4), m = SETS[id].q[x.key - 1]; return { ...x, f: m.f, a: K.indexOf(SETS[id].ans[x.key - 1]), set: id, m }; };
 function runView() {
   if (!run.on) return drill();
@@ -214,16 +217,15 @@ function runView() {
   }
   const g = run.got, done = g !== null, ok = done && g === c.a;
   const top = `<div class="row sp"><span>${esc(run.title)}　${run.i + 1} / ${run.ids.length}</span><button class="link" data-do="quit">やめる</button></div>`;
-  const tail = done ? `<section class="card" id="ans" tabindex="-1"><h2 class="${ok ? "okc" : "ngc"}">${ok ? "正解" : g < 0 ? "正解は " + K[c.a] : "不正解。正解は " + K[c.a]}</h2>${brief(exId(c), c.q ? c.q.e : c.m.t + "。" + c.m.e)}${c.q ? `<p class="small">${srcLine(c.q)}</p>` : `<p class="small">正解はIPAの解答例による。解説は自作</p>`}
+  const tail = done ? `<section class="card" id="ans" tabindex="-1"><h2 class="${ok ? "okc" : "ngc"}">${ok ? "正解" : g < 0 ? "正解は " + K[c.a] : "不正解。正解は " + K[c.a]}</h2>${brief(exId(c), c.q ? c.q.e : c.m.t + "。" + c.m.e)}${c.q ? `<p class="small">${srcLine(c.q)}</p>` : `<p class="small">${qsrc(c.set, c.key)}。正解はIPAの解答例による。解説は自作</p>`}
     <div class="row"><button class="btn main" data-do="next">${run.i + 1 < run.ids.length ? "次の問題" : "結果を見る"}</button><a class="link" href="#note-${c.f}">要点を読む：${esc(fname(c.f))}</a></div></section>` : "";
   if (c.q) return top + `<div class="row"><span class="tag">${esc(fname(c.f))}</span><span class="tag ${c.q.own ? "own" : ""}">${c.q.own ? "自作" : "過去問"}</span></div><p class="q">${esc(c.q.q)}</p>
     <div class="opts">${c.q.o.map((o, i) => `<button class="opt ${done ? (i === c.a ? "ok" : i === g ? "ng" : "") : ""}" data-do="ans" data-v="${i}" ${done ? "disabled" : ""}><b>${K[i]}</b><span>${esc(o)}</span>${done && i === c.a ? "<u>正解</u>" : done && i === g ? "<u>選んだ答え</u>" : ""}</button>`).join("")}</div>
     ${done ? "" : `<button class="link" data-do="ans" data-v="-1">分からない</button>`}` + tail;
-  const [t, k] = c.set.split("-");
+  const [t, k] = c.set.split("-"), q = QTEXT.get(c.set, c.key);
   return top + `<div class="row"><span class="tag">${esc(fname(c.f))}</span><span class="tag">過去問の復習</span></div><h2>${esc(setName(c.set))} 問${c.key}</h2>
-    <p>問題文はIPAのPDFで開く。解いたら、答えを選ぶ。</p>${ext(pdf(t, k, "qs"), "問題のPDFを開く", "btn")}
-    <div class="pick" style="margin-top:16px">${[...K].map((s, i) => `<button class="opt ${done ? (i === c.a ? "ok" : i === g ? "ng" : "") : ""}" style="display:grid;place-items:center;grid-template-columns:1fr" data-do="ans" data-v="${i}" ${done ? "disabled" : ""}><b>${s}</b></button>`).join("")}</div>
-    ${done ? "" : `<button class="link" data-do="ans" data-v="-1">分からない</button>`}` + tail;
+    <div class="qa"><div class="qt">${q.html}</div>${QTEXT.opts(q, i => `data-do="ans" data-v="${i}" ${done ? "disabled" : ""}`, i => done ? (i === c.a ? "ok" : i === g ? "ng" : "") : "", i => done && i === c.a ? "<u>正解</u>" : done && i === g ? "<u>選んだ答え</u>" : "")}</div>
+    <div class="row sp">${done ? "<span></span>" : `<button class="link" data-do="ans" data-v="-1">分からない</button>`}${ext(pdf(t, k, "qs"), "IPAのPDFで開く", "small")}</div>` + tail;
 }
 
 // ---------- 詳しい解説（一言の解説をタップすると開く）
@@ -231,11 +233,11 @@ const exEl = $("#ex"), exId = x => x.d === "drill" ? x.key : x.d.slice(4) + "-" 
 const brief = (id, e) => EXPLAIN.has(id) ? `<button class="exb" data-do="ex" data-id="${esc(id)}">${esc(e)}<br><u>図で詳しく見る</u></button>` : `<p>${esc(e)}</p>`;
 let exList = [];
 function explain(id) {
-  const q = BYID[id], [, s, n] = /^(\w+-a[12])-(\d+)$/.exec(id) || [], m = !q && SETS[s].q[n - 1], x = EXPLAIN.get(id), i = exList.indexOf(id), [t, k] = (s || "").split("-");
+  const q = BYID[id], [, s, n] = /^(\w+-a[12])-(\d+)$/.exec(id) || [], m = !q && SETS[s].q[n - 1], x = EXPLAIN.get(id), i = exList.indexOf(id), [t, k] = (s || "").split("-"), qx = s && QTEXT.get(s, n);
   const mine = s && doc("set-" + s).done && doc("set-" + s).ans?.[n - 1], a = q ? K[q.a] : SETS[s].ans[n - 1];
   exEl.innerHTML = `<div class="exh"><div><h2 id="exT" tabindex="-1">${esc(q ? x.title : `問${n}　${m.t}`)}</h2><p class="small">${esc(q ? fname(q.f) + "　" + (q.own ? "自作の問題" : `${TNAME[q.t]} 問${q.n}`) : setShort(s) + "　" + fname(m.f))}　正解 <b>${a}</b>${mine ? `　あなたの答え ${mine === "-" ? "なし" : mine}` : ""}</p></div><button class="btn" data-do="exx">閉じる</button></div>
-    <div class="exc">${q ? `<details><summary>問題文を見る</summary><p class="q">${esc(q.q)}</p><p>${q.o.map((o, j) => `<b>${K[j]}</b>　${esc(o)}`).join("<br>")}</p></details>` : ""}<p><b>${esc(q ? q.e : m.e)}</b></p>${x.html}
-    <p class="small">${q ? srcLine(q) : `問題は${ext(pdf(t, k, "qs"), "IPAのPDF")}の問${n}。正解はIPAの解答例による。図と解説は自作で、IPAが確認したものではない`}</p></div>
+    <div class="exc">${q ? `<details><summary>問題文を見る</summary><p class="q">${esc(q.q)}</p><p>${q.o.map((o, j) => `<b>${K[j]}</b>　${esc(o)}`).join("<br>")}</p></details>` : `<details class="qd"><summary>問題文を見る</summary><div class="qa"><div class="qt">${qx.html}</div>${QTEXT.list(qx)}</div></details>`}<p><b>${esc(q ? q.e : m.e)}</b></p>${x.html}
+    <p class="small">${q ? srcLine(q) : `${qsrc(s, n)}（${ext(pdf(t, k, "qs"), "IPAのPDF")}）。正解はIPAの解答例による。図と解説は自作で、IPAが確認したものではない`}</p></div>
     <div class="exf"><button class="btn" data-do="ex" data-id="${esc(exList[i - 1])}" ${i > 0 ? "" : "disabled"}>前の問題</button><span class="small">${i + 1} / ${exList.length}</span><button class="btn" data-do="ex" data-id="${esc(exList[i + 1])}" ${i + 1 < exList.length ? "" : "disabled"}>次の問題</button></div>`;
   exEl.dataset.id = id; if (!exEl.open) exEl.showModal(); $("#exT").focus({ preventScroll: true });
 }
@@ -249,19 +251,28 @@ function past() {
   const item = id => { const h = held(id), s = score(id), a = doc("set-" + id), k = id.slice(5), w = PLAN.find(w => w.t.some(t => t.go === "set-" + id)); const prog = !s && a.ans && /[アイウエ]/.test(a.ans);
     return `<a href="#set-${id}"><span>${TERM[id.slice(0, 4)]}</span><span class="small">${s ? `${s.s}/${s.n}問 ${s.s >= PASS[k] ? "合格点" : "あと" + (PASS[k] - s.s) + "問"}` : h ? `${md(h[0])}まで取っておく` : prog ? "途中" : `第${w.n}週`}</span></a>`; };
   const order = ["r07a", "r04h", "r04a", "r05h", "r05a", "r06h", "r06a", "r07h"];
-  return HEAD("過去問") + `<p>問題文はIPAの公式PDFで開き、答えをここで付ける。採点、分野ごとの集計、間違いの復習は自動でできる。PDFは、ネットにつながっているときだけ開ける。</p>
+  return HEAD("過去問") + `<p>問題を読んで、答えを選ぶ。採点、分野ごとの集計、間違いの復習は自動でできる。IPAの公式PDFも、各回の画面から開ける。</p>
   <div class="cols"><section><h2>科目A-1　50分・30問</h2><p class="mute">18問で合格点</p><div class="list" style="margin-top:8px">${order.map(t => item(t + "-a1")).join("")}</div></section>
   <section><h2>科目A-2　40分・25問</h2><p class="mute">15問で合格点</p><div class="list" style="margin-top:8px">${order.map(t => item(t + "-a2")).join("")}</div></section></div>
-  <section class="card"><h2>科目B</h2><p>問題のリンク、時間の計測、自己採点は「記述」にある。</p><a class="btn" href="#write">記述を開く</a></section>
+  <section class="card"><h2>科目B</h2><p>問題、時間の計測、自己採点は「記述」にある。</p><a class="btn" href="#write">記述を開く</a></section>
   <p class="small">出典：IPA 情報処理安全確保支援士試験（科目A-1は高度試験と共通の午前Ⅰ）。正解はIPAの解答例による。分野と一言の解説は自作。</p>`;
 }
 const lockCard = (id, back) => `<section class="card"><h2>まだ開かない回</h2><p>${esc(held(id)[1])}。${md(held(id)[0])}になると開く。</p><div class="row"><a class="btn main" href="#${back}">一覧に戻る</a><button class="btn" data-do="unlock" data-id="${id}">予定を変えて、今開く</button></div></section>`;
 let ask = null;
+const at = {}, VIEW = "shienshi-note:setview"; // 今見ている問の番号。問題を出すか、解答欄だけにするか
+let shd = false, only = false; try { only = localStorage.getItem(VIEW) === "sheet"; } catch {}
+const here = id => { const n = SETS[id].ans.length, a = doc("set-" + id).ans || "", f = [...a.padEnd(n, "-")].indexOf("-"); return at[id] ??= f < 0 ? 0 : f; };
+const sheet = (id, a) => `<div class="sheet" data-set="${id}">${[...a].map((x, i) => `<div role="group" aria-label="問${i + 1}">${only ? `<span>${i + 1}</span>` : `<button class="no" data-do="goq" data-v="${i}" aria-label="問${i + 1}を出す" ${i === here(id) ? 'aria-current="true"' : ""}>${i + 1}</button>`}${[...K].map(c => `<button data-do="fill" data-i="${i}" data-c="${c}" aria-pressed="${x === c}">${c}</button>`).join("")}</div>`).join("")}</div>`;
+function question(id, a) {
+  const i = here(id), n = a.length, q = QTEXT.get(id, i + 1);
+  return `<section class="qa" id="qa" data-set="${id}"><h2 id="qh" tabindex="-1">問${i + 1}</h2><div class="qt">${q.html}</div>${QTEXT.opts(q, j => `data-do="fill" data-i="${i}" data-c="${K[j]}" aria-pressed="${a[i] === K[j]}"`)}
+    <div class="row sp"><button class="btn" data-do="goq" data-v="${i - 1}" ${i ? "" : "disabled"}>前の問題</button><button class="btn main" data-do="goq" data-v="${i + 1}" ${i + 1 < n ? "" : "disabled"}>次の問題</button></div></section>`;
+}
 function set(id) {
   if (!SETS[id]) return past();
   if (held(id)) return HEAD(setName(id), "past", "過去問の一覧") + lockCard(id, "past");
   const S = SETS[id], n = S.ans.length, d = doc("set-" + id), a = (d.ans || "").padEnd(n, "-"), [t, k] = id.split("-"), min = k === "a1" ? 50 : 40;
-  const links = `${ext(pdf(t, k, "qs"), "問題のPDFを開く", "btn main")}`;
+  const links = ext(pdf(t, k, "qs"), "IPAのPDFを開く", "btn");
   const more = (aux("set-" + id).others || []).map(o => `<div class="box"><b>別の答案</b>${o.late ? "採点の後に、別の端末から届いた答えがある" : "別に始めた、途中の答案がある"}（${o.n} / ${n}問）<div class="row" style="margin-top:8px"><button class="btn" data-do="sheet" data-id="${id}" data-a="${esc(o.att)}">この答案の続きを解く</button><button class="btn" data-do="nosheet" data-id="${id}" data-a="${esc(o.att)}">使わない</button></div></div>`).join("");
   if (d.done) {
     const wrong = [...a].map((x, i) => i).filter(i => a[i] !== S.ans[i]), s = n - wrong.length, by = {};
@@ -276,9 +287,10 @@ function set(id) {
     ${list("間違えた問題", wrong, "なし。全問正解。")}${list("正解した問題", [...a].map((x, i) => i).filter(i => a[i] === S.ans[i]), "なし。")}`;
   }
   const cnt = [...a].filter(x => x !== "-").length;
-  return HEAD(setName(id), "past", "過去問の一覧") + `<p>別の画面でPDFを開き、答えをここで付ける。途中で閉じても、続きから始められる。</p>${more}
-    <div class="tbar row sp"><span class="clock" data-t0="${d.t0 || ""}" data-min="${min}">${d.t0 ? "" : min + ":00"}</span><span id="cnt">${cnt} / ${n}問</span><div class="row">${d.t0 ? "" : `<button class="btn" data-do="clock" data-id="set-${id}">時間を計る</button>`}${links}</div></div>
-    <div class="sheet" data-set="${id}">${[...a].map((x, i) => `<div role="group" aria-label="問${i + 1}"><span>${i + 1}</span>${[...K].map(c => `<button data-do="fill" data-i="${i}" data-c="${c}" aria-pressed="${x === c}">${c}</button>`).join("")}</div>`).join("")}</div>
+  const seg = `<div class="seg" role="group" aria-label="画面の出し方">${[[0, "問題を出す"], [1, "解答欄だけ"]].map(([v, x]) => `<label><input type="radio" name="only" id="only-${v}" data-do="only" value="${v}" ${+only === v ? "checked" : ""}><span>${x}</span></label>`).join("")}</div>`;
+  return HEAD(setName(id), "past", "過去問の一覧") + `<p>${only ? "PDFを見ながら、答えをここで付ける。" : "問題を読んで、答えを選ぶ。"}途中で閉じても、続きから始められる。</p><div class="row sp">${seg}${links}</div>${more}
+    <div class="tbar row sp"><span class="clock" data-t0="${d.t0 || ""}" data-min="${min}">${d.t0 ? "" : min + ":00"}</span><span id="cnt">${cnt} / ${n}問</span>${d.t0 ? "" : `<button class="btn" data-do="clock" data-id="set-${id}">時間を計る</button>`}</div>
+    ${only ? sheet(id, a) : question(id, a) + `<details id="shd" ${shd || ask === id ? "open" : ""}><summary>解答欄の一覧（番号を押すと、その問題へ移る）</summary>${sheet(id, a)}</details><p class="small">${qsrc(id)}</p>`}
     ${ask === id ? `<section class="card" id="confirm" tabindex="-1"><p>まだ答えていない問題が${n - cnt}問ある。不正解として採点する。</p><div class="row"><button class="btn main" data-do="grade" data-id="${id}" data-v="1">採点する</button><button class="btn" data-do="noask">戻って答える</button></div></section>` : `<button class="btn main" data-do="grade" data-id="${id}">採点する</button>`}`;
 }
 const bar = (f, o, m) => `<div class="bar ${o / m < .6 ? "low" : ""}"><span>${esc(fname(f))}</span><span>${o}/${m}　${Math.round(o / m * 100)}%</span><p><i style="width:${o / m * 100}%"></i></p></div>`;
@@ -287,7 +299,7 @@ const bar = (f, o, m) => `<div class="bar ${o / m < .6 ? "low" : ""}"><span>${es
 const bKey = (t, n) => `b-${t}-${n}`;
 function write() {
   return HEAD("記述") + `<section><h2>短い練習（自作）</h2><p class="mute">場面を読んで、字数の中で書く。採点は、要点と見比べて自分で行う。</p><div class="list two" style="margin-top:10px">${KJ.map(k => { const d = doc("kj-" + k.id), m = k.q.reduce((a, q) => a + q.k.length, 0), g = Object.values(d.k || {}).filter(Boolean).length; return `<a href="#kj-${k.id}"><span>${esc(k.title)}</span><span class="small">${d.open ? `要点 ${g}/${m}` : Object.values(d.a || {}).some(Boolean) ? "途中" : esc(fname(k.f))}</span></a>`; }).join("")}</div></section>
-  <section><h2>科目Bの過去問</h2><p class="mute">1問75分、通しは150分。問題はIPAのPDFで開く。</p><div class="list two" style="margin-top:10px">${BQ.map(([t, n, x]) => { const h = held(t + "-b"), d = doc(bKey(t, n)); return `<a href="#${bKey(t, n)}"><span>${TERM[t]}${n ? ` 問${n}` : ""}<br><span class="small">${esc(x)}</span></span><span class="small">${h ? `${md(h[0])}まで取っておく` : d.s1 != null && d.s1 !== "" ? `自己採点 ${(+d.s1 || 0) + (+d.s2 || 0)}点` : d.memo ? "途中" : ""}</span></a>`; }).join("")}</div></section>`;
+  <section><h2>科目Bの過去問</h2><p class="mute">1問75分、通しは150分。問題はこの中で読める。</p><div class="list two" style="margin-top:10px">${BQ.map(([t, n, x]) => { const h = held(t + "-b"), d = doc(bKey(t, n)); return `<a href="#${bKey(t, n)}"><span>${TERM[t]}${n ? ` 問${n}` : ""}<br><span class="small">${esc(x)}</span></span><span class="small">${h ? `${md(h[0])}まで取っておく` : d.s1 != null && d.s1 !== "" ? `自己採点 ${(+d.s1 || 0) + (+d.s2 || 0)}点` : d.memo ? "途中" : ""}</span></a>`; }).join("")}</div></section>`;
 }
 function kj(id) {
   const k = KJ.find(x => x.id === id); if (!k) return write();
@@ -297,14 +309,21 @@ function kj(id) {
     ${d.open ? `<div class="box"><b>解答の例</b>${esc(q.m)}</div><fieldset><legend>書けた要点に印を付ける</legend>${q.k.map((c, j) => `<label class="chk"><input type="checkbox" id="k${i}_${j}" data-do="kjk" data-id="${id}" data-k="${i}_${j}" ${d.k?.[i + "_" + j] ? "checked" : ""}><span>${esc(c)}</span></label>`).join("")}</fieldset>` : ""}</section>`).join("")}
   <div class="row">${d.open ? `<button class="btn" data-do="kjr" data-id="${id}">書き直す</button>` : `<button class="btn main" data-do="kjo" data-id="${id}">解答の例と要点を見る</button>`}</div><p class="small">自動の採点ではない。例と違う書き方でも、要点が入っていれば印を付けてよい。</p>`;
 }
+const bv = {}; // 科目Bの画面で、問題と解答のどちらを見ているかと、それぞれの見ていた位置
 const count = (s, n) => { const l = [...String(s || "").replace(/\s/g, "")].length; return `${l} / ${n}字${l > n ? "　超えている" : ""}`; };
 function bq(t, n) {
   const x = BQ.find(b => b[0] === t && b[1] === n); if (!x) return write();
   const name = TERM[t] + " 科目B（午後）" + (n ? ` 問${n}` : ""), id = bKey(t, n), d = doc(id), min = n ? 75 : 150;
   if (held(t + "-b")) return HEAD(name, "write", "記述の一覧") + lockCard(t + "-b", "write");
   const sc = (k, l) => `<label>${l}<br><input type="number" inputmode="numeric" id="${id + k}" min="0" max="50" data-do="bs" data-id="${id}" data-k="${k}" value="${esc(d[k])}"> 点</label>`;
-  return HEAD(name, "write", "記述の一覧") + `<p>${esc(x[2])}</p><div class="tbar row sp"><span class="clock" data-t0="${d.t0 || ""}" data-min="${min}">${d.t0 ? "" : min + ":00"}</span><div class="row">${d.t0 ? `<button class="btn" data-do="unclock" data-id="${id}">時計を戻す</button>` : `<button class="btn" data-do="clock" data-id="${id}">時間を計る</button>`}${ext(pdf(t, "b", "qs"), "問題のPDFを開く", "btn main")}</div></div>
-  <section class="card"><label for="memo"><b>解答とメモ</b></label><textarea id="memo" style="min-height:280px" data-do="memo" data-id="${id}"${field(id, "memo")} placeholder="設問1 (1) …">${esc(d.memo)}</textarea>${other(id, "memo")}</section>
+  const v = bv[id] ||= { p: "q", n: n || 1, y: {} }, m = n || v.n, er = QTEXT.err(t, m), pg = QTEXT.pages(t, m);
+  const tab = (p, l) => `<button class="btn" data-do="bpane" data-id="${id}" data-v="${p}" aria-pressed="${v.p === p}">${l}</button>`;
+  return HEAD(name, "write", "記述の一覧") + `<p>${esc(x[2])}</p><div class="row">${ext(pdf(t, "b", "qs"), "IPAのPDFを開く", "btn")}</div><div class="tbar row sp"><span class="clock" data-t0="${d.t0 || ""}" data-min="${min}">${d.t0 ? "" : min + ":00"}</span>${d.t0 ? `<button class="btn" data-do="unclock" data-id="${id}">時計を戻す</button>` : `<button class="btn" data-do="clock" data-id="${id}">時間を計る</button>`}<div class="pn" role="group" aria-label="問題と解答の切替え">${tab("q", "問題")}${tab("a", "解答")}</div></div>
+  <div class="bw"><section class="bp" ${v.p === "q" ? "" : "hidden"} aria-label="問題">${n ? "" : `<div class="seg" role="group" aria-label="問の切替え">${[1, 2, 3, 4].map(j => `<label><input type="radio" name="bn" id="bn-${j}" data-do="bno" data-id="${id}" value="${j}" ${m === j ? "checked" : ""}><span>問${j}</span></label>`).join("")}</div>`}
+    ${er ? `<div class="box"><b>IPAの正誤表</b>${esc(er)}</div>` : ""}<p class="small">ページを押すと、大きくなる。もう一度押すと戻る。</p>
+    ${pg.map(p => `<div class="pg"><button data-do="zoom" aria-label="${p[3]}ページ。押すと大きくなる">${QTEXT.img(p, `${name} 問${m}の${p[3]}ページ`)}</button></div>`).join("")}
+    <p class="small">${qsrc(t + "-b", m)}</p><button class="btn main bn" data-do="bpane" data-id="${id}" data-v="a">解答を書く</button></section>
+  <section class="card ba" ${v.p === "a" ? "" : "hidden"}><label for="memo"><b>解答とメモ</b></label><textarea id="memo" style="min-height:280px" data-do="memo" data-id="${id}"${field(id, "memo")} placeholder="設問1 (1) …">${esc(d.memo)}</textarea>${other(id, "memo")}</section></div>
   <section class="card"><h2>答え合わせ</h2><p>解答例で採点し、採点講評で「何が書けていない人が多かったか」を読む。</p><div class="row">${ext(pdf(t, "b", "ans"), "IPAの解答例", "btn")}${ext(pdf(t, "b", "cmnt"), "IPAの採点講評", "btn")}</div>
   <div class="row">${n ? sc("s1", "自己採点（50点満点）") : sc("s1", "1問目（50点満点）") + sc("s2", "2問目（50点満点）")}</div><p class="small">IPAは設問ごとの配点を公表していない。解答例の要点が6割書けたら30点、を目安に付ける。</p></section>`;
 }
@@ -324,8 +343,8 @@ function log() {
   <section class="card"><h2>収録しているもの</h2>
     <p>採点できる過去問は、令和4〜7年度の科目A-1とA-2の16回、440問。演習は${DRILL.length}問で、過去問が${PAST.length}問、自作が${OWN.length}問。記述の練習は自作が${KJ.length}題（${KJ.reduce((a, k) => a + k.q.length, 0)}設問）。</p>
     <details><summary>演習の問題数（分野ごと）</summary><div class="list">${Object.keys(FIELDS).filter(f => cf[f]).map(f => `<div><span>${esc(fname(f))}</span><span class="small">過去問 ${cf[f][0]}　自作 ${cf[f][1]}</span></div>`).join("")}</div></details>
-    <h3>足りないところ</h3><p>${few.length ? `演習は、${few.map(f => esc(fname(f))).join("、")}が各5問以下と少ない。` : ""}図や回路を使う問題は入れていない。科目Bの過去問は、問題の要約や解説を付けておらず、IPAの解答例と採点講評へのリンクだけにしている。</p>
-    <h3>出典と利用条件</h3><p>過去問はIPAが公表したもので、出典を示せば許諾なしで使える（${ext("https://www.ipa.go.jp/shiken/faq.html", "IPAのよくある質問")}、確認日 ${CHECKED}）。演習の過去問は、本番練習に使う回とかぶらないように、令和3年度から選んだ。インシデント対応、暗号、認証、ネットワークの防御とメールは、平成26〜令和元年度（情報セキュリティスペシャリスト試験を含む）からも選んだ。解説、分野の分類、要点は自作で、IPAが確認したものではない。</p>
+    <h3>足りないところ</h3><p>${few.length ? `演習は、${few.map(f => esc(fname(f))).join("、")}が各5問以下と少ない。` : ""}演習には、図や回路を使う問題を入れていない。科目Bの過去問は、自作の解説を付けておらず、IPAの解答例と採点講評へのリンクだけにしている。</p>
+    <h3>出典と利用条件</h3><p>科目Aの過去問の回は、IPAのPDFから問題文を文字に起こし、図を切り出して載せた。科目Bは、PDFのページの余白を切り取って、画像で載せた。元のPDFは、各回の画面から開ける。起こした文字に誤りを見つけたら、PDFの方が正しい。過去問はIPAが公表したもので、出典を示せば許諾なしで使える（${ext("https://www.ipa.go.jp/shiken/faq.html", "IPAのよくある質問")}、確認日 ${CHECKED}）。演習の過去問は、本番練習に使う回とかぶらないように、令和3年度から選んだ。インシデント対応、暗号、認証、ネットワークの防御とメールは、平成26〜令和元年度（情報セキュリティスペシャリスト試験を含む）からも選んだ。解説、分野の分類、要点は自作で、IPAが確認したものではない。</p>
     <h3>制度の変更</h3><p>IPAは2026年12月22日に、2027年度からの新しい試験制度を発表した。支援士試験は2027年秋以降に、科目Bが120分・12問になるなど形が変わる予定。このアプリは、今の形で行われる令和8年度後期に合わせている（${ext("https://www.ipa.go.jp/shiken/syllabus/henkou/2026/20261222.html", "IPAの発表")}）。</p></section>`;
 }
 
@@ -356,6 +375,7 @@ setInterval(tick, 1000);
 addEventListener("hashchange", () => { if (exEl.open) exEl.close(); ask = null; if (!/^#(run|note-)/.test(location.hash)) run.on = false; render(); scrollTo(0, 0); });
 
 // ---------- 操作
+const top = s => { const e = $(s), b = $(".tbar"); if (e) scrollTo(0, e.getBoundingClientRect().top + scrollY - (b ? b.offsetHeight : 0) - 12); };
 const DO = {
   task: e => act("plan", () => ({ done: { [e.dataset.id]: e.checked } })) || render(),
   wk: e => { wk = e.dataset.v === "now" ? null : +e.dataset.v; render(); },
@@ -373,9 +393,17 @@ const DO = {
   quit: () => { run.on = false; location.hash = "drill"; },
   again: () => { const rev = run.title === "復習"; run.on = false; if (rev) location.hash = "review"; else { const f = Object.keys(FIELDS).find(k => fname(k) === run.title); begin(pickDrill(f || "all", f ? "all" : opt.s, run.ids.length), run.title); } },
   unlock: e => { act("plan", () => ({ open: { [e.dataset.id]: true } })); render(); },
-  fill: e => { const box = e.closest(".sheet"), id = box.dataset.set, n = SETS[id].ans.length, i = +e.dataset.i, off = e.getAttribute("aria-pressed") === "true", c = off ? "-" : e.dataset.c;
+  fill: e => { const id = e.closest("[data-set]").dataset.set, n = SETS[id].ans.length, i = +e.dataset.i, off = e.getAttribute("aria-pressed") === "true", c = off ? "-" : e.dataset.c;
     const s = sheetOf("set-" + id); act("set-" + id, o => { const a = [...(o.ans || "").padEnd(n, "-")]; a[i] = c; return { ans: a.join(""), $e: { [`set-${id}|c|${s}|${i}`]: c } }; }, 500);
-    e.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.c === c)); $("#cnt").textContent = [...doc("set-" + id).ans].filter(x => x !== "-").length + " / " + n + "問"; },
+    view.querySelectorAll(`[data-do=fill][data-i="${i}"]`).forEach(b => b.setAttribute("aria-pressed", b.dataset.c === c)); $("#cnt").textContent = [...doc("set-" + id).ans].filter(x => x !== "-").length + " / " + n + "問"; },
+  // 問を移る。問題の先頭を、上に貼り付いた時計のすぐ下に合わせる
+  goq: e => { const id = e.closest("[data-set]").dataset.set; at[id] = +e.dataset.v; render(); $("#qh").focus({ preventScroll: true }); top("#qa"); },
+  only: e => { only = e.value === "1"; try { localStorage.setItem(VIEW, only ? "sheet" : "q"); } catch {} render(); $("#only-" + e.value).focus(); },
+  bno: e => { bv[e.dataset.id].n = +e.value; render(); $("#bn-" + e.value).focus({ preventScroll: true }); top(".bw"); },
+  bpane: e => { const v = bv[e.dataset.id], p = e.dataset.v; if (v.p === p) return; v.y[v.p] = scrollY; v.p = p; $(".bp").hidden = p !== "q"; $(".ba").hidden = p !== "a"; view.querySelectorAll(".pn button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === p)); if (v.y[p] != null) scrollTo(0, v.y[p]); else top(".bw"); },
+  // 押した所が、指の下に残るように大きくする
+  zoom: (e, ev) => { const box = e.parentNode, r = e.getBoundingClientRect(), b = box.getBoundingClientRect(), x = r.width ? (ev.clientX - r.left) / r.width : 0, y = r.height ? (ev.clientY - r.top) / r.height : 0;
+    box.classList.toggle("z"); const q = e.getBoundingClientRect(); box.scrollLeft = x * q.width - (ev.clientX - b.left); if (ev.clientY) scrollBy(0, q.top + y * q.height - ev.clientY); },
   clock: e => { const t = Date.now(), id = e.dataset.id, s = id.startsWith("set-") && sheetOf(id); act(id, () => ({ t0: t, ...s && { $e: { [`${id}|t|${s}`]: t } } })); render(); },
   unclock: e => { act(e.dataset.id, () => ({ t0: null })); render(); },
   // 別の答案に切り替える。採点済みの答案なら、写しを作って続ける
@@ -384,7 +412,7 @@ const DO = {
   altadd: e => { const { id, f, b } = e.dataset, x = aux(id).txt?.[f], a = x?.alts.find(y => y.b === b); if (!a) return; const v = ((f === "memo" ? doc(id).memo : doc(id).a?.[f.slice(2)]) + "\n" + a.text).slice(0, 60000); x.sup = { ...x.sup, [a.b]: a.w }; const $e = words(id, f, v); act(id, () => ({ ...f === "memo" ? { memo: v } : { a: { [f.slice(2)]: v } }, $e })); saved(); },
   altno: e => { const { id, f, b } = e.dataset, x = aux(id).txt?.[f], a = x?.alts.find(y => y.b === b); if (!a) return; const v = f === "memo" ? doc(id).memo : doc(id).a?.[f.slice(2)]; x.sup = { ...x.sup, [a.b]: a.w }; const $e = words(id, f, v); act(id, () => ({ $e })); saved(); },
   ex: e => { exList = [...view.querySelectorAll(".exb")].map(b => b.dataset.id); explain(e.dataset.id); },
-  noask: () => { ask = null; render(); },
+  noask: () => { const id = ask; ask = null; if (id && !only) { const i = (doc("set-" + id).ans || "").padEnd(SETS[id].ans.length, "-").indexOf("-"); if (i >= 0) at[id] = i; } render(); if (id && !only) top("#qa"); },
   grade: e => { const id = e.dataset.id, S = SETS[id], n = S.ans.length, a = (doc("set-" + id).ans || "").padEnd(n, "-");
     if (a.includes("-") && !e.dataset.v) { ask = id; render(); $("#confirm").focus(); return; }
     ask = null; const d = ymd(), t = Date.now(), D = "set-" + id, s0 = sheetOf(D), u = STORE.id(), dn = today();
@@ -393,7 +421,7 @@ const DO = {
     delete st.aux[D].att;
     const w = PLAN.flatMap(w => w.t).find(x => x.go === "set-" + id); if (w) act("plan", () => ({ done: { [w.id]: true } }));
     render(); scrollTo(0, 0); },
-  redo: e => { const id = "set-" + e.dataset.id; delete (st.aux[id] ||= {}).att; const s = sheetOf(id); act(id, () => ({ done: false, ans: "", t0: null, $e: { [`${id}|n|${s}`]: 1 } })); render(); scrollTo(0, 0); },
+  redo: e => { const id = "set-" + e.dataset.id; at[e.dataset.id] = 0; delete (st.aux[id] ||= {}).att; const s = sheetOf(id); act(id, () => ({ done: false, ans: "", t0: null, $e: { [`${id}|n|${s}`]: 1 } })); render(); scrollTo(0, 0); },
   kja: e => { $("#kjc" + e.dataset.i).textContent = count(e.value, +e.dataset.n); const v = e.value, $e = words("kj-" + e.dataset.id, "a." + e.dataset.i, v, e); act("kj-" + e.dataset.id, () => ({ a: { [e.dataset.i]: v }, $e }), 900); },
   kjk: e => { const v = e.checked; act("kj-" + e.dataset.id, () => ({ k: { [e.dataset.k]: v } })); },
   kjo: e => { act("kj-" + e.dataset.id, () => ({ open: true })); render(); },
@@ -401,19 +429,20 @@ const DO = {
   memo: e => { const v = e.value.slice(0, 60000), $e = words(e.dataset.id, "memo", v, e); act(e.dataset.id, () => ({ memo: v, $e }), 900); },
   bs: e => { const v = e.value === "" ? "" : Math.max(0, Math.min(50, Math.round(+e.value) || 0)); act(e.dataset.id, () => ({ [e.dataset.k]: v }), 600); }
 };
-view.addEventListener("click", ev => { const e = ev.target.closest("button[data-do]"); if (e && !e.disabled) DO[e.dataset.do](e); });
+view.addEventListener("click", ev => { const e = ev.target.closest("button[data-do]"); if (e && !e.disabled) DO[e.dataset.do](e, ev); });
+view.addEventListener("toggle", ev => { if (ev.target.id === "shd") shd = ev.target.open; }, true);
 view.addEventListener("change", ev => { const e = ev.target.closest("input[data-do],select[data-do]"); if (e && e.type !== "number") DO[e.dataset.do](e); });
 view.addEventListener("input", ev => { const e = ev.target.closest("textarea[data-do],input[type=number][data-do]"); if (e) DO[e.dataset.do](e); });
 
 // ---------- 起動（更新や、アプリが裏で閉じられた後も、解いている途中から続ける）
 Object.assign(DO, PWA.ACT);
 const RES = "shienshi-note:resume";
-function stash() { try { sessionStorage.setItem(RES, JSON.stringify({ hash: location.hash, y: scrollY, run, opt, wk })); } catch {} }
+function stash() { try { sessionStorage.setItem(RES, JSON.stringify({ hash: location.hash, y: scrollY, run, opt, wk, at, bv })); } catch {} }
 function start() {
   let s = null; try { s = JSON.parse(sessionStorage.getItem(RES)); sessionStorage.removeItem(RES); } catch {}
   if (s && s.hash === location.hash) {
     if (s.run?.on && Array.isArray(s.run.ids) && s.run.ids.every(x => x.d === "drill" ? BYID[x.key] : SETS[x.d.slice(4)])) Object.assign(run, s.run);
-    Object.assign(opt, s.opt); wk = s.wk ?? null;
+    Object.assign(opt, s.opt); wk = s.wk ?? null; for (const i in s.at) if (SETS[i]?.q[s.at[i]]) at[i] = s.at[i]; Object.assign(bv, s.bv);
   } else s = null;
   render(); say(); connect().then(() => { if (s?.y) scrollTo(0, s.y); });
   PWA.attach({ flush, stash, merged: reload, reload: async () => { await reload(); render(); }, refresh: () => { if (location.hash === "#log" && !typing()) render(); } });

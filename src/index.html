@@ -83,8 +83,8 @@ dl{margin:0}dt{font-weight:600;margin-top:16px}dd{margin:2px 0 0}
 .opt b{font-weight:600}
 .opt[disabled]{cursor:default;color:inherit}
 .opt.ok{border:2px solid var(--ok);padding:11px}.opt.ng{border:2px solid var(--ng);padding:11px}
-.opt u{grid-column:2;text-decoration:none;font-size:14px;font-weight:600}
-.opt.ok u,.okc{color:var(--ok)}.opt.ng u,.ngc{color:var(--ng)}
+.opt>u{grid-column:2;text-decoration:none;font-size:14px;font-weight:600}
+.opt.ok>u,.okc{color:var(--ok)}.opt.ng>u,.ngc{color:var(--ng)}
 .sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 28px}
 .sheet div{display:grid;grid-template-columns:34px repeat(4,minmax(44px,1fr));gap:6px;align-items:center;padding:3px 0}
 .sheet span{font-weight:600;text-align:right;padding-right:6px}
@@ -128,6 +128,19 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var
 [hidden]{display:none!important}
 .off a[target=_blank]{opacity:.7;text-decoration-style:dashed}.off a[target=_blank]::after{content:"（オフラインでは開けない）";font-size:13px;font-weight:400}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.vh:focus-visible{outline:0}label:has(+.vh:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+/* 過去問の問題文と、科目Bのページ */
+.opt[aria-pressed=true]{border:2px solid var(--ink);padding:11px;background:var(--sunk)}.opt[aria-pressed=true]>b{background:var(--ink);color:var(--bg);border-radius:4px;text-align:center;align-self:start}
+.qa>*+*{margin-top:16px}.qa>h2:focus{outline:0}.qt{font-size:17px;overflow-wrap:anywhere}.qt>*+*{margin-top:12px}.qt u{text-underline-offset:4px}.qt pre{margin:12px 0 0;padding:10px 12px;background:var(--sunk);border-radius:6px;overflow-x:auto;font:14px/1.6 ui-monospace,Menlo,Consolas,"Noto Sans Mono CJK JP",monospace}.qt .ft table{width:auto;min-width:50%;font-size:15px}
+.qf{background:#fff;border-radius:6px;padding:10px;text-align:center;overflow-x:auto}.qf img{max-width:100%;height:auto;vertical-align:middle;color:#111}
+.pk{grid-template-columns:repeat(4,1fr)}.pk .opt{grid-template-columns:1fr;place-items:center}.pk .opt>b{min-width:28px}.pk .opt>u{grid-column:1}
+.oh{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:0 13px;font-size:14px;line-height:1.5;color:var(--mute)}.oc{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:4px 10px;overflow-wrap:anywhere}.ot .oc>span+span{border-left:1px solid var(--line);padding-left:10px}
+.ol{list-style:none;margin:0;padding:0}.ol li{display:grid;grid-template-columns:28px 1fr;gap:8px;padding:6px 0}
+.ov{text-decoration:overline}.fn{display:inline-grid;vertical-align:middle;text-align:center;line-height:1.35;margin:0 3px;position:relative}.fn>span:first-child{border-bottom:1.5px solid currentColor;padding:0 3px}.fn>span:last-child{padding:0 3px}sub,sup{font-size:.72em;line-height:0}
+.sheet .no{border:0;background:none;padding:0;font-weight:600;color:var(--acct);text-decoration:underline;text-underline-offset:3px}.sheet .no[aria-current]{background:var(--acc);color:#111214;text-decoration:none}
+.pn{display:flex}.pn .btn:first-child{border-radius:6px 0 0 6px}.pn .btn:last-child{border-radius:0 6px 6px 0;margin-left:-1px}.pn [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bp>*+*{margin-top:12px}.bp .bn{width:100%}.pg{background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden;padding:6px;max-width:820px;margin-inline:auto}.pg button{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}.pg img{display:block;width:100%;height:auto;color:#111}.pg.z{overflow-x:auto}.pg.z button{width:200%;cursor:zoom-out}
+@media(max-width:679px){.tbar .btn{padding:6px 12px;font-size:15px}.tbar .clock{min-width:74px}.pg{margin-inline:-12px;padding:3px}}@media(min-width:680px){.pg.z button{width:160%}}
+@media(min-width:900px){.bw{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}.bw>.bp[hidden],.bw>.ba[hidden]{display:block!important}.bw .ba{position:sticky;top:84px}.bw #memo{height:calc(100dvh - 260px)}.pn,.bp .bn{display:none}}
 /* 電卓 */
 #calcb{position:fixed;right:max(16px,calc((100% - 1048px)/2));bottom:calc(72px + env(safe-area-inset-bottom));z-index:6;width:56px;height:56px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:var(--acc);color:#111214;box-shadow:0 3px 12px rgb(0 0 0/.35);cursor:pointer;touch-action:manipulation}
 #calcb svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#calcb .c,#calcb[aria-expanded=true] .o{display:none}#calcb[aria-expanded=true] .c{display:inline}
@@ -188,6 +201,8 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 <script src="data-notes.js"></script>
 <script src="data-plan.js"></script>
 <script src="explain.js"></script>
+<script src="data-q.js"></script>
+<script src="qtext.js"></script>
 <!--EX-->
 <script src="merge.js"></script>
 <script src="store.js"></script>

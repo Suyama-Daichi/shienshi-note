@@ -1,0 +1,48 @@
+// 過去問の問題文、図、科目Bのページを、アプリの中で見て解けるかを確かめる
+import fs from "node:fs"; import path from "node:path"; import assert from "node:assert"; import { createServer } from "node:http"; import { execFileSync } from "node:child_process"; import { fileURLToPath } from "node:url"; import { rig, wait, until, ok, plain, Q, T, go, docs } from "./harness.mjs";
+const here = path.dirname(fileURLToPath(import.meta.url)), site = "/tmp/pwa-qt", PORT = 18479, URL0 = `http://127.0.0.1:${PORT}/`, KA = "アイウエ";
+fs.rmSync(site, { recursive: true, force: true }); console.log("  " + execFileSync("node", [path.join(here, "../build.mjs")], { env: { ...process.env, OUT: site } }).toString().trim());
+const TY = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".png": "image/png" }, hits = []; let up = true;
+const srv = createServer((q, r) => { const f = q.url.slice(1).split("?")[0] || "index.html", p = path.join(site, f); if (!up) return q.socket.destroy(); hits.push(f); if (!fs.existsSync(p)) return r.writeHead(404).end(); r.writeHead(200, { "Content-Type": TY[path.extname(p)] }).end(fs.readFileSync(p)); }).listen(PORT, "127.0.0.1");
+const { device, open, close } = rig(URL0), all = (w, s) => [...w.document.querySelectorAll(s)], tap = (w, s) => { const e = Q(w, s); assert(e && !e.disabled, s); e.click(); };
+try {
+  const D = device(); let w = await open(D, "#past"); await until(() => D.reg.active, "sw"); w.eval("window.Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(2027, 3, 1, 12); } }"); const X = w.QTEXT;
+  // 1 全部の問題文が読める形になっている
+  let n = 0, figs = 0; const kinds = {};
+  for (const [id, S] of Object.entries(w.SETS)) { assert.deepEqual(Object.keys(X.load(id)).map(Number), [...S.ans].map((_, i) => i + 1), id);
+    for (let i = 1; i <= S.ans.length; i++) { const q = X.get(id, i), h = w.document.createElement("div"); h.innerHTML = q.html + X.opts(q, j => `data-i="${j}"`) + X.list(q); const t = h.textContent, where = id + "-" + i; n++; kinds[q.kind] = (kinds[q.kind] || 0) + 1;
+      assert(t.length > 15 && !/undefined|NaN|\[object|\[\[|\]\]|[~_^]\{|�/.test(t), where + t.slice(0, 80)); assert.equal(h.querySelectorAll("button.opt").length, 4, where); assert(!h.querySelector("script, iframe"), where);
+      const im = [...h.querySelectorAll("img")]; figs += im.length; for (const x of im) { assert(x.alt.length > 8 && fs.existsSync(path.join(site, x.getAttribute("src"))), where); } assert(q.kind !== "fig" || im.length, where + " 選択肢が図の中にあるなら、図がある");
+      if (q.kind !== "fig") { const o = q.opts.map(x => [].concat(x).join("|")); assert.equal(new Set(o).size, 4, where + " 同じ選択肢がない"); } } }
+  assert.equal(n, 440); assert.equal(figs, 21); ok(`440問の問題文と選択肢、図${figs}点がそろっている（${JSON.stringify(kinds)}）`);
+  { const h = w.document.createElement("div"), one = s => { h.innerHTML = s; return h; }; assert.equal(one(X.get("r07h-a1", 4).opts[0]).querySelectorAll(".fn").length, 1); assert(one(X.get("r05h-a1", 7).opts[2]).querySelector(".ov")); assert(/&lt;|&amp;lt;/.test(X.get("r07a-a2", 16).html + X.get("r07a-a2", 16).opts.join(""))); }
+
+  // 2 問題を読みながら答える。答えは、解答欄の一覧と同じ所に残る
+  const id = "r07a-a1", S = w.SETS[id]; await go(w, "set-" + id); assert.equal(Q(w, "#qh").textContent, "問1"); assert(Q(w, "#qa .qt").textContent.length > 20); assert(/\.pdf$/.test(Q(w, "a[target=_blank]").href), "PDFを開く動線も残る"); assert(/出典：令和7年度 秋期 午前Ⅰ（IPA）/.test(T(w))); assert(Q(w, "#qa [data-do=goq]").disabled);
+  tap(w, '#qa [data-c="イ"]'); assert.equal(Q(w, '#qa [data-c="イ"]').getAttribute("aria-pressed"), "true"); assert.equal(Q(w, '.sheet [data-i="0"][data-c="イ"]').getAttribute("aria-pressed"), "true"); assert.equal(Q(w, "#cnt").textContent, "1 / 30問");
+  tap(w, '#qa [data-c="ウ"]'); assert.deepEqual(all(w, "#qa .opt").map(b => b.getAttribute("aria-pressed")), ["false", "false", "true", "false"]); tap(w, '#qa [data-c="ウ"]'); assert.equal(Q(w, "#cnt").textContent, "0 / 30問", "もう一度押すと取り消す"); tap(w, '#qa [data-c="イ"]');
+  tap(w, '#qa [data-do=goq][data-v="1"]'); assert.equal(Q(w, "#qh").textContent, "問2"); assert.equal(w.document.activeElement.id, "qh"); Q(w, "#shd").open = true; Q(w, "#shd").dispatchEvent(new w.Event("toggle")); tap(w, '.sheet [data-do=goq][data-v="29"]'); assert.equal(Q(w, "#qh").textContent, "問30"); assert(Q(w, "#shd").open, "一覧は開いたまま"); assert(Q(w, '#qa [data-do=goq][data-v="30"]').disabled);
+  assert(!Q(w, "#calcb").hidden); let tab = close(w, D); w = await open(D, "#set-" + id, tab); assert.equal(Q(w, "#qh").textContent, "問30", "読み直しても同じ問題"); assert.equal(Q(w, "#cnt").textContent, "1 / 30問"); close(w, D); w = await open(D, "#set-" + id); assert.equal(Q(w, "#qh").textContent, "問2", "開き直すと、まだ答えていない問題から");
+  w.eval("window.Date = class extends Date { constructor(...a) { a.length ? super(...a) : super(2027, 3, 1, 12); } }");
+  const r = Q(w, "#only-1"); r.checked = true; r.dispatchEvent(new w.Event("change", { bubbles: true })); assert(!Q(w, "#qa") && Q(w, ".sheet")); tap(w, '.sheet [data-i="2"][data-c="ア"]'); assert.equal(Q(w, "#cnt").textContent, "2 / 30問"); await go(w, "set-r04h-a1"); assert(!Q(w, "#qa"), "解答欄だけの設定は残る"); const r0 = Q(w, "#only-0"); r0.checked = true; r0.dispatchEvent(new w.Event("change", { bubbles: true })); assert(Q(w, "#qa"));
+  for (const s in w.SETS) { await go(w, "set-" + s); tap(w, '.sheet [data-do=goq]'); for (let i = 0; i < w.SETS[s].ans.length; i++) { assert.equal(all(w, "#qa .opt").length, 4); const c = w.SETS[s].ans[i], x = i % 2 ? c : KA[KA.indexOf(c) + 1 & 3], b = Q(w, `#qa [data-c="${x}"]`); if (b.getAttribute("aria-pressed") !== "true") b.click(); if (i + 1 < w.SETS[s].ans.length) tap(w, `#qa [data-do=goq][data-v="${i + 1}"]`); } tap(w, "#view > [data-do=grade]"); await wait(5); assert.equal(Q(w, ".big").textContent, `${w.SETS[s].ans.length >> 1} / ${w.SETS[s].ans.length}問`, s); }
+  await wait(700); assert.equal(Object.values(plain(await docs(w))).filter(d => d.done === true).length, 16); ok("問題を読みながら答えて採点できる。16回440問の全部で、付けた答えと点が合う");
+
+  // 3 解説と復習でも、問題文が出る
+  await go(w, "set-r04a-a1"); all(w, ".exb").find(b => b.dataset.id === "r04a-a1-7").click(); assert(Q(w, "#ex .qd .qt img")); assert(!Q(w, "#ex .qd").open); Q(w, "[data-do=exx]").click();
+  await go(w, "review"); tap(w, "[data-do=rev]"); await wait(40); let seen = 0; while (Q(w, "#qa, .qa")) { const q = Q(w, ".qa"); assert(q.querySelector(".qt").textContent.length > 10); assert.equal(q.querySelectorAll(".opt").length, 4); assert(Q(w, "#view a[href$='.pdf']")); q.querySelector(".opt").click(); assert.equal(all(w, ".opt.ok").length, 1); assert(/出典：令和/.test(T(w))); tap(w, "[data-do=next]"); seen++; } assert.equal(seen, 10); ok("間違えた問題の復習と、解説の画面でも、問題文が出る");
+
+  // 4 科目B
+  const reg = D.reg, used = new Set();
+  for (const [t, k] of w.BQ) { await go(w, `b-${t}-${k}`); assert(Q(w, "#memo") && !Q(w, ".bp").hidden && Q(w, ".ba").hidden); assert(Q(w, "a[href$='_sc_pm_qs.pdf']")); for (const m of k ? [k] : [1, 2, 3, 4]) { if (!k) { const e = Q(w, "#bn-" + m); e.checked = true; e.dispatchEvent(new w.Event("change", { bubbles: true })); } const im = all(w, ".pg img"); assert.equal(im.length, X.pages(t, m).length); assert(im.length >= 5, t + m); for (const x of im) { const f = x.getAttribute("src"); used.add(f); assert(fs.existsSync(path.join(site, f))); assert(+x.width >= 560 && x.alt.includes("問" + m)); } assert(T(w).includes("午後 問" + m + "（IPA）")); } assert(!/undefined|NaN/.test(T(w))); }
+  assert.equal(used.size, 176); await go(w, "b-r06h-4"); assert(/775/.test(T(w))); tap(w, ".pg button"); assert(Q(w, ".pg.z")); tap(w, ".pg button"); assert(!Q(w, ".pg.z"));
+  tap(w, '.pn [data-v="a"]'); assert(Q(w, ".bp").hidden && !Q(w, ".ba").hidden); const me = Q(w, "#memo"); me.value = "設問1"; me.dispatchEvent(new w.Event("input", { bubbles: true })); tap(w, '.pn [data-v="q"]'); assert(!Q(w, ".bp").hidden); assert.equal(Q(w, "#memo").value, "設問1"); tab = close(w, D); ok("科目Bは、5回20問のページ（176枚）を読みながら、解答を書ける");
+
+  // 5 画像の控え。1枚ずつ取り、オフラインでも見られる。版が替わっても、同じ画像は取り直さない
+  D.pics = true; hits.length = 0; w = await open(D, "#log"); const IMG = [...D.caches0.keys()].find(k => k.endsWith(":img")), box = D.caches0.get(IMG), files = X.files(); assert.equal(files.length, 197); await until(() => box.size === 197, "pics", 30000); await until(() => /全部オフラインで見られる/.test(T(w)), "row"); assert.equal(hits.filter(h => h.startsWith("img/")).length, 197);
+  up = false; const g = await reg.active.get(URL0 + files[30]); assert.deepEqual(Buffer.from(await g.arrayBuffer()), fs.readFileSync(path.join(site, files[30]))); up = true;
+  const old = [...D.caches0.keys()].find(k => !k.endsWith(":img")); fs.writeFileSync(site + "/sw.js", fs.readFileSync(site + "/sw.js", "utf8").replace(/VERSION = "\w+"/, 'VERSION = "next"').replace(/^ "img\/r04a-a1-7-.*\n/m, "")); hits.length = 0; await reg.update(); reg.waiting.postMessage("SKIP_WAITING"); await until(() => reg.active.state === "activated" && !D.caches0.has(old), "swap"); assert.equal(box.size, 196, "使わなくなった画像だけ消す"); assert.equal(hits.filter(h => h.startsWith("img/")).length, 0);
+  const f2 = files.find(f => !/r04a-a1-7-/.test(f)); box.delete(URL0 + f2); const keep = fs.readFileSync(path.join(site, f2)); fs.writeFileSync(path.join(site, f2), "x"); await assert.rejects((async () => { const r = await reg.active.get(URL0 + f2); await r.arrayBuffer(); })()); assert(!box.has(URL0 + f2), "中身が違う画像は受け入れない"); fs.writeFileSync(path.join(site, f2), keep);
+  ok("図とページの画像は、使っている間に控えを取り、オフラインでも出る。次の版でも取り直さない"); assert.deepEqual(w.errs, []);
+  console.log("全部通った");
+} catch (e) { console.error("FAIL", e); process.exitCode = 1; } finally { srv.close(); setTimeout(() => process.exit(), 50); }
