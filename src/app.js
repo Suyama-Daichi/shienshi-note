@@ -343,7 +343,7 @@ function render() {
   const [tab, fn] = route();
   $("#nav").innerHTML = NAV.map(([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ""}>${t}</a>`).join("");
   if (!st.ready && !st.fail) return; // 読み終えるまでは、空の記録で画面を作らず、index.htmlの読み込み中の表示のままにする
-  view.innerHTML = fn(); tick();
+  view.innerHTML = fn(); tick(); CALC.show(!!$("#view .sheet,#view #memo")); // 電卓は、過去問を解く画面（解答欄か、科目Bの解答とメモ）だけ
 }
 function tick() {
   for (const c of document.querySelectorAll(".clock[data-t0]")) {

@@ -35,6 +35,12 @@ try {
   const hs = ["notes", "drill", "past", "write", "log", "review", ...w.NOTES.map(n => "note-" + n.id), ...Object.keys(w.SETS).map(s => "set-" + s), ...w.KJ.map(k => "kj-" + k.id), ...w.BQ.map(b => `b-${b[0]}-${b[1]}`)];
   for (const h of hs) { await go(w, h); assert(T(w).length > 12 && !/undefined|NaN|\[object/.test(T(w)), h); }
   await go(w, "set-r07a-a1"); assert.equal(Q(w, "#cnt").textContent, "3 / 30問"); const pdf = Q(w, "a[target=_blank]"), ev = new w.MouseEvent("click", { bubbles: true, cancelable: true }); assert.equal(pdf.dispatchEvent(ev), false); assert(/オフラインなので/.test(Q(w, "#bar").textContent));
+  // 3a 電卓は、過去問を解く画面だけに出る。画面を移っても途中が残る
+  const cb = Q(w, "#calcb"), cp = s => { for (const k of s) Q(w, `#calc [data-k="${k}"]`).click(); }, bp = "b-" + w.BQ.find(b => b[0] === "r04h" || !w.HOLD[b[0] + "-b"]).slice(0, 2).join("-");
+  for (const h of hs) { await go(w, h); assert.equal(!cb.hidden, !!Q(w, "#view .sheet") || !!Q(w, "#memo"), h); if (/^(notes|drill|past|write|log|review|note-|kj-)/.test(h)) assert(cb.hidden, h); }
+  await go(w, "set-r07a-a1"); assert(!cb.hidden && Q(w, "#calc").hidden); cb.click(); cp("12+3"); Q(w, '.sheet [data-i="4"][data-c="ア"]').click(); assert(!Q(w, "#calc").hidden, "答えを付けても閉じない"); await go(w, "past"); assert(Q(w, "#calc").hidden && !w.document.body.classList.contains("calcopen")); await go(w, bp); assert(!Q(w, "#calc").hidden); assert.equal(Q(w, "#calcx").textContent, "12 + 3"); cb.click(); await go(w, "set-r07a-a1"); assert(Q(w, "#calc").hidden); cb.click(); cp("="); assert.equal(Q(w, "#calcx").textContent, "15"); cb.click();
+  ok("電卓は、科目Aの解答欄と科目Bの画面だけに出る。閉じても、画面を移っても途中が残る");
+
   // 3b 待っている間の表示
   w.online = true; await go(w, "set-r07a-a1"); const wb = Q(w, "#busy"), wt = () => wb.hidden ? "" : wb.textContent, tapA = a => a.dispatchEvent(new w.MouseEvent("click", { bubbles: true, cancelable: true }));
   assert.equal(wt(), ""); tapA(Q(w, "a[href$='.pdf']")); assert.equal(wt(), "PDFを開いています"); w.dispatchEvent(new w.Event("blur")); assert.equal(wt(), "", "PDFの画面が前に出たら消す");

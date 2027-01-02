@@ -128,6 +128,16 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var
 [hidden]{display:none!important}
 .off a[target=_blank]{opacity:.7;text-decoration-style:dashed}.off a[target=_blank]::after{content:"（オフラインでは開けない）";font-size:13px;font-weight:400}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.vh:focus-visible{outline:0}label:has(+.vh:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+/* 電卓 */
+#calcb{position:fixed;right:max(16px,calc((100% - 1048px)/2));bottom:calc(72px + env(safe-area-inset-bottom));z-index:6;width:56px;height:56px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:var(--acc);color:#111214;box-shadow:0 3px 12px rgb(0 0 0/.35);cursor:pointer;touch-action:manipulation}
+#calcb svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#calcb .c,#calcb[aria-expanded=true] .o{display:none}#calcb[aria-expanded=true] .c{display:inline}
+#calc{position:fixed;right:max(16px,calc((100% - 1048px)/2));bottom:calc(138px + env(safe-area-inset-bottom));z-index:6;width:min(330px,calc(100% - 32px));max-height:calc(100dvh - 150px);overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;box-shadow:0 6px 24px rgb(0 0 0/.35)}
+.cd{background:var(--bg);border-radius:6px;padding:6px 12px 8px;text-align:right}#calch{min-height:20px;font-size:13px;line-height:20px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#calcx{display:block;font-size:26px;line-height:36px;font-weight:500;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.ck{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}.ck button{min-height:46px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:20px;line-height:1;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.ck button:active{background:var(--line)}.ck .op{background:var(--sunk)}.ck .eq{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+body.calc{padding-bottom:calc(150px + env(safe-area-inset-bottom))}body.calcopen{padding-bottom:calc(450px + env(safe-area-inset-bottom))}
+@media(min-width:680px){#calcb{bottom:24px}#calc{bottom:90px;max-height:calc(100dvh - 102px)}body.calc{padding-bottom:100px}body.calcopen{padding-bottom:400px}}
 /* 詳しい解説 */
 .exb{display:block;width:100%;text-align:left;background:none;border:0;padding:4px 0 0;margin:0;cursor:pointer;line-height:1.7;color:inherit}
 .exb u{display:inline-block;color:var(--acct);font-size:14px;text-underline-offset:3px;padding:6px 0 4px}
@@ -165,9 +175,12 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 <nav aria-label="画面の切替え"><div id="nav"></div></nav>
 <main class="wrap" id="view"><div class="load" role="status"><i class="spin"></i><p>記録を読み込んでいます</p><p class="small">終わらないときは、アプリを閉じて開き直す。</p></div><noscript>JavaScriptを有効にすると使えます。</noscript></main>
 <div id="busy" role="status" popover="manual" hidden><i class="spin"></i><span></span></div>
+<section id="calc" aria-label="電卓" hidden><div class="cd"><p id="calch"></p><output id="calcx" aria-live="polite">0</output></div><div class="ck"><button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="⌫" aria-label="1文字消す" class=op>⌫</button><button type="button" data-k="C" aria-label="全部消す" class=op>C</button><button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="×" aria-label="かける" class=op>×</button><button type="button" data-k="÷" aria-label="割る" class=op>÷</button><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="+" aria-label="足す" class=op>+</button><button type="button" data-k="−" aria-label="引く" class=op>−</button><button type="button" data-k="0">0</button><button type="button" data-k="." aria-label="小数点">.</button><button type="button" data-k="(" aria-label="かっこを開く">(</button><button type="button" data-k=")" aria-label="かっこを閉じる">)</button><button type="button" data-k="=" aria-label="計算する" class=eq>=</button></div></section>
+<button type="button" id="calcb" aria-controls="calc" aria-expanded="false" aria-label="電卓を開く" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><g class="o"><rect x="4.5" y="2.5" width="15" height="19" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 17h.01M12 17h.01M16 17h.01"/></g><path class="c" d="M6 9l6 6 6-6"/></svg></button>
 <dialog id="ex" aria-labelledby="exT"></dialog>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z"/></marker></defs></svg>
 <script src="busy.js"></script>
+<script src="calc.js"></script>
 <script src="data-sets1.js"></script>
 <script src="data-sets2.js"></script>
 <script src="data-drill-past.js"></script>

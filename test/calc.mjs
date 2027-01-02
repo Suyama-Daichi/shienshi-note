@@ -1,0 +1,21 @@
+// 電卓。計算、打ち間違い、開閉、画面の移動、開き直しの後も状態が残ること
+import fs from "node:fs"; import path from "node:path"; import assert from "node:assert"; import { fileURLToPath } from "node:url"; import { JSDOM } from "jsdom";
+const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src"), html = fs.readFileSync(src + "/index.html", "utf8").replace(/<script src=.*?<\/script>/g, ""), js = fs.readFileSync(src + "/calc.js", "utf8"), ok = m => console.log("ok  " + m);
+const make = ls => { const w = new JSDOM(html, { url: "http://localhost/", runScripts: "outside-only" }).window; if (ls) w.localStorage.setItem("shienshi-note:calc", ls); w.eval(js); w.CALC.show(true); const q = s => w.document.querySelector(s);
+  return { w, q, fab: q("#calcb"), box: q("#calc"), tap: s => { for (const k of s.replaceAll("*", "×").replaceAll("/", "÷").replaceAll("-", "−").replaceAll("<", "⌫").replaceAll(" ", "")) { const b = q(`#calc [data-k="${k}"]`); assert(b, k); b.click(); } }, main: () => q("#calcx").textContent, sub: () => q("#calch").textContent, mem: () => w.localStorage.getItem("shienshi-note:calc") }; };
+const c = make(); c.fab.click();
+for (const [t, r] of [["1+2*3=", "7"], ["(1+2)*3=", "9"], ["0.1+0.2=", "0.3"], ["10/4=", "2.5"], ["1/3=*3=", "1"], ["100/3=", "33.3333333333"], ["2-5=", "−3"], ["2-5=*2=", "−6"], ["3*-2=", "−6"], ["-4+10=", "6"], ["8-3-2=", "3"], ["64/4/2=", "8"], ["1000*1000=", "1,000,000"],
+  ["2(3+4)=", "14"], ["(1+2)(3+4)=", "21"], ["(2+3=", "5"], ["5+=", "5"], ["5+*3=", "15"], ["5*-+3=", "8"], ["007=", "7"], ["1.2.3=", "1.23"], [".5*4=", "2"], ["12<3=", "13"], ["((4)=", "4"], [")+5=", "5"], ["1+1=5+1=", "6"], ["999999999999*999999999999=", "9.99999999998×10^23"], ["1-(2-(3-4))=", "−2"], ["1234567.5+0=", "1,234,567.5"]]) { c.tap("C" + t); assert.equal(c.main(), r, t); }
+c.tap("C5/0="); assert.match(c.sub(), /計算できない/); assert.equal(c.main(), "5 ÷ 0"); c.tap("<2="); assert.equal(c.main(), "2.5"); assert.equal(c.sub(), "5 ÷ 2 ="); c.tap("<"); assert.equal(c.main(), "0"); c.tap("12*(3+4"); assert.equal(c.main(), "12 × (3 + 4"); assert.equal(c.sub(), "= 84"); c.tap("C="); assert.equal(c.main(), "0");
+{ // ばらばらに押しても壊れない。できた式は、JavaScriptの計算と一致する
+  const K = "789⌫456×÷123+−0.()="; let n = 0, seed = 7; const rnd = m => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % m;
+  for (let i = 0; i < 1500; i++) { c.tap("C"); for (let j = 0; j < 14; j++) c.tap(K[rnd(K.length)]); assert(!/NaN|undefined|Infinity|A/.test(c.main() + c.sub()), c.main()); const s = JSON.parse(c.mem()); if (s.x.includes("A")) continue;
+    let x = s.x.replace(/[+−×÷(]+$/, ""); x += ")".repeat(x.split("(").length - x.split(")").length); if (!/\d[)\d.]*[+−×÷]/.test(x)) continue; let v; try { v = Function("return " + x.replaceAll("×", "*").replaceAll("÷", "/").replaceAll("−", "- ").replace(/(^|[^\d.])0+(?=\d)/g, "$1"))(); } catch { assert.fail("崩れた式 " + x); }
+    if (!Number.isFinite(v)) continue; const got = c.sub().replace("= ", "").replaceAll(",", "").replace("−", "-").replace("×10^", "e").replace("−", "-"); assert(Math.abs(Number(got) - v) <= Math.abs(v) * 1e-10 + 1e-12, `${x} ${got} ${v}`); n++; } assert(n > 400, String(n)); ok(`計算の順序、かっこ、誤差の丸め、0で割る、打ち間違い。でたらめに押した式 ${n}個も一致`); }
+
+c.tap("C12+3"); c.fab.click(); assert(c.box.hidden); assert.equal(c.fab.getAttribute("aria-expanded"), "false"); c.fab.click(); assert(!c.box.hidden); assert.equal(c.main(), "12 + 3"); c.tap("*2="); assert.equal(c.main(), "18");
+c.w.CALC.show(false); assert(c.fab.hidden && c.box.hidden); c.w.CALC.show(true); assert(!c.box.hidden); assert.equal(c.main(), "18"); assert.equal(c.sub(), "12 + 3 × 2 =");
+const d = make(c.mem()); assert(!d.box.hidden); assert.equal(d.main(), "18"); d.tap("/4="); assert.equal(d.main(), "4.5"); d.fab.click(); const e = make(d.mem()); assert(e.box.hidden); e.fab.click(); assert.equal(e.main(), "4.5");
+for (const bad of ["{", "null", '{"x":"<b>","a":1}', '{"x":"1+","a":"z"}']) assert.equal(make(bad).main(), "0"); ok("閉じても、画面を移っても、開き直しても、計算の途中と答えが残る。壊れた控えは捨てる");
+const key = k => d.q("#calc button").dispatchEvent(new d.w.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); d.fab.click(); for (const k of ["Delete", "6", "*", "7", "Enter"]) key(k); assert.equal(d.main(), "42"); key("Escape"); assert(d.box.hidden); ok("キーボードでも打てる。Escで閉じる");
+console.log("全部通った");
